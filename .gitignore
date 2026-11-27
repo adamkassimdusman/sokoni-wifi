@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.data/
+.env*
+!.env.example
+*.tsbuildinfo
+LOCAL_ACCESS.txt
+backups/
+
+# Router backups and private credentials
+*.backup
+*.pem
+*.key
+router-exports/
