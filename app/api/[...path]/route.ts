@@ -42,8 +42,21 @@ async function handle(req: NextRequest) {
         { status: 405 },
       );
     const body = write ? await req.json() : {};
-    if (path === "health")
-      return NextResponse.json({ ok: true, mode: "simulation" });
+    if (path === "health") {
+      try {
+        await rows("SELECT 1");
+        return NextResponse.json({
+          ok: true,
+          mode: "simulation",
+          database: "connected",
+        });
+      } catch {
+        return NextResponse.json(
+          { ok: false, mode: "simulation", database: "unavailable" },
+          { status: 503 },
+        );
+      }
+    }
     if (path === "login") {
       await rateLimit("login", 20);
       return NextResponse.json(

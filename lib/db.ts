@@ -17,6 +17,10 @@ export async function db(): Promise<DB> {
       if (process.env.DATABASE_URL)
         conn = new Pool({ connectionString: process.env.DATABASE_URL });
       else {
+        if (process.env.VERCEL)
+          throw new Error(
+            "Hosted database is not configured. Set DATABASE_URL to a persistent PostgreSQL database.",
+          );
         const dir = process.env.DATA_DIR || ".data";
         if (dir !== ":memory:") mkdirSync(dir, { recursive: true });
         conn = new PGlite(

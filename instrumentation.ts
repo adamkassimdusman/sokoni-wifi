@@ -1,5 +1,5 @@
 export async function register() {
-  if (process.env.NEXT_RUNTIME === "nodejs") {
+  if (process.env.NEXT_RUNTIME === "nodejs" && !process.env.VERCEL) {
     const { synchronize } = await import("./lib/service");
     const state = globalThis as unknown as {
       sokoniTimer?: ReturnType<typeof setInterval>;
