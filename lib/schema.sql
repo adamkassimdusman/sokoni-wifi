@@ -15,3 +15,5 @@ CREATE TABLE IF NOT EXISTS vouchers(code_hash text PRIMARY KEY,label text NOT NU
 CREATE TABLE IF NOT EXISTS redemptions(code_hash text REFERENCES vouchers(code_hash),device_id text REFERENCES devices(id),entitlement_id text REFERENCES entitlements(id),created_at timestamptz DEFAULT now(),PRIMARY KEY(code_hash,device_id));
 CREATE TABLE IF NOT EXISTS audit(id text PRIMARY KEY,actor text NOT NULL,action text NOT NULL,details jsonb NOT NULL DEFAULT '{}',created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS rate_limits(key text PRIMARY KEY,hits int NOT NULL,reset_at timestamptz NOT NULL);
+
+CREATE TABLE IF NOT EXISTS owner_bootstrap_state(id int PRIMARY KEY CHECK(id=1), configured_hash text NOT NULL);

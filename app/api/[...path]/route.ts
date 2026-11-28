@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { admin, customer, login, rateLimit } from "../../../lib/auth";
+import {
+  admin,
+  customer,
+  login,
+  rateLimit,
+  changePassword,
+} from "../../../lib/auth";
 import { rows, tx } from "../../../lib/db";
 import {
   trial,
@@ -89,6 +95,15 @@ async function handle(req: NextRequest) {
           { error: "Owner permission required" },
           { status: 403 },
         );
+      if (path === "admin/password") {
+        await rateLimit("password:" + a.id, 5);
+        await changePassword(
+          a.id,
+          z.string().max(200).parse(body.current_password),
+          z.string().max(200).parse(body.new_password),
+        );
+        return NextResponse.json({ ok: true, signInRequired: true });
+      }
       await synchronize();
       if (path === "admin/data") {
         const [settings, packages, sessions, orders, devices, vs, logs, jobs] =
@@ -227,6 +242,14 @@ async function handle(req: NextRequest) {
           codes: await vouchers(p.package_id, p.count, p.uses, p.days, a.email),
         });
       } else if (path === "admin/payment") {
+        if (process.env.VERCEL || process.env.LIPA_HARAKA_API_KEY)
+          return NextResponse.json(
+            {
+              error:
+                "Simulated payment approval is disabled on hosted or payment-configured installations.",
+            },
+            { status: 403 },
+          );
         const p = z
           .object({
             id: z.string(),
@@ -241,8 +264,15 @@ async function handle(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
     // Public hotspot preview: real access is enforced by RouterOS; no simulated customer purchases.
-    if (process.env.VERCEL_ENV === "production" && write && ["trial", "orders", "redeem"].includes(path))
-      return NextResponse.json({ error: "Online activation and payments are coming soon." }, { status: 503 });
+    if (
+      process.env.VERCEL_ENV === "production" &&
+      write &&
+      ["trial", "orders", "redeem"].includes(path)
+    )
+      return NextResponse.json(
+        { error: "Online activation and payments are coming soon." },
+        { status: 503 },
+      );
     const key = await customer();
     if (write) {
       await rateLimit("customer-global", 100);

@@ -169,7 +169,7 @@ export default function Dashboard() {
               name="email"
               type="email"
               required
-              defaultValue="admin@sokoni.local"
+              defaultValue="adamkassimdusman@gmail.com"
             />
           </label>
           <label>
@@ -957,6 +957,62 @@ export default function Dashboard() {
                   ))}
                 </tbody>
               </table>
+            </section>
+          )}
+          {page === "Settings" && (
+            <section className="panel padded">
+              <h2>Administrator password</h2>
+              <p>
+                Changing your password signs out all administrator sessions.
+              </p>
+              <form
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const values = Object.fromEntries(
+                    new FormData(event.currentTarget),
+                  );
+                  try {
+                    const response = await fetch("/api/admin/password", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify(values),
+                    });
+                    const result = await response.json();
+                    if (!response.ok)
+                      throw Error(result.error || "Password change failed");
+                    window.location.assign("/");
+                  } catch (error) {
+                    alert(
+                      error instanceof Error
+                        ? error.message
+                        : "Password change failed",
+                    );
+                  }
+                }}
+              >
+                <label>
+                  Current password
+                  <input
+                    name="current_password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                  />
+                </label>
+                <label>
+                  New password
+                  <input
+                    name="new_password"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={12}
+                    required
+                  />
+                </label>
+                <button className="primary">
+                  Change password and sign out
+                </button>
+              </form>
             </section>
           )}
           {page === "Settings" && (

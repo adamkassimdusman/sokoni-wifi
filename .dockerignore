@@ -9,3 +9,7 @@ backups
 
 LIVE_ACCESS.txt
 .bootstrap-hash
+
+.env*
+!.env.example
+__pycache__/

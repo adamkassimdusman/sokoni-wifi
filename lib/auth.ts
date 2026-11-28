@@ -1,28 +1,47 @@
 import { cookies } from "next/headers";
 import { randomBytes } from "node:crypto";
-import { compare } from "bcryptjs";
+import { compare, hash as passwordHash } from "bcryptjs";
 import { rows, tx } from "./db";
 import { hash, audit } from "./service";
+import { allowedOwner, validatePassword } from "./owner";
 export async function admin() {
   const token = (await cookies()).get("sokoni_admin")?.value;
   if (!token) return null;
-  return (
+  const account =
     (
       await rows(
         "SELECT a.id,a.email,a.role FROM auth_sessions s JOIN admins a ON a.id=s.admin_id WHERE s.token_hash=$1 AND s.expires_at>now()",
         [hash(token)],
       )
-    )[0] || null
-  );
+    )[0] || null;
+  return account && allowedOwner(account.email) && account.role === "owner"
+    ? account
+    : null;
 }
 export async function login(email: string, password: string) {
+  if (!allowedOwner(email)) throw Error("Incorrect email or password");
   const a = (
-    await rows("SELECT * FROM admins WHERE email=$1", [email.toLowerCase()])
+    await rows("SELECT * FROM admins WHERE email=$1", [
+      email.trim().toLowerCase(),
+    ])
   )[0];
-  if (!a || !(await compare(password, a.password_hash)))
+  if (!a || a.role !== "owner" || !(await compare(password, a.password_hash)))
     throw Error("Incorrect email or password");
   const token = randomBytes(32).toString("hex");
   await tx(async (d) => {
+    const locked = (
+      await d.query(
+        "SELECT password_hash,role,email FROM admins WHERE id=$1 FOR UPDATE",
+        [a.id],
+      )
+    ).rows[0];
+    if (
+      !locked ||
+      locked.password_hash !== a.password_hash ||
+      locked.role !== "owner" ||
+      !allowedOwner(locked.email)
+    )
+      throw Error("Credentials changed; sign in again");
     await d.query(
       "INSERT INTO auth_sessions(token_hash,admin_id,expires_at) VALUES($1,$2,$3)",
       [hash(token), a.id, new Date(Date.now() + 8 * 3600000)],
@@ -32,7 +51,9 @@ export async function login(email: string, password: string) {
   (await cookies()).set("sokoni_admin", token, {
     httpOnly: true,
     sameSite: "strict",
-    secure: process.env.APP_ORIGIN?.startsWith("https:"),
+    secure:
+      Boolean(process.env.VERCEL) ||
+      process.env.APP_ORIGIN?.startsWith("https:"),
     path: "/",
     maxAge: 28800,
   });
@@ -46,7 +67,9 @@ export async function customer() {
     jar.set("sokoni_device", token, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.APP_ORIGIN?.startsWith("https:"),
+      secure:
+        Boolean(process.env.VERCEL) ||
+        process.env.APP_ORIGIN?.startsWith("https:"),
       path: "/",
       maxAge: 31536000,
     });
@@ -63,4 +86,32 @@ export async function rateLimit(key: string, max = 30) {
     ).rows[0];
     if (r.hits > max) throw Error("Too many requests. Please wait a minute.");
   });
+}
+
+export async function changePassword(
+  adminId: string,
+  current: string,
+  next: string,
+) {
+  validatePassword(next);
+  const newHash = await passwordHash(next, 12);
+  await tx(async (d) => {
+    const a = (
+      await d.query("SELECT * FROM admins WHERE id=$1 FOR UPDATE", [adminId])
+    ).rows[0];
+    if (
+      !a ||
+      !allowedOwner(a.email) ||
+      a.role !== "owner" ||
+      !(await compare(current, a.password_hash))
+    )
+      throw Error("Incorrect current password");
+    await d.query("UPDATE admins SET password_hash=$2 WHERE id=$1", [
+      adminId,
+      newHash,
+    ]);
+    await d.query("DELETE FROM auth_sessions WHERE admin_id=$1", [adminId]);
+    await audit(d, a.email, "admin.password_changed");
+  });
+  (await cookies()).delete("sokoni_admin");
 }
