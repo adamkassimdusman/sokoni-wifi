@@ -32,8 +32,11 @@ export default function PayheroTestPage() {
     </section>}
     {data && <p>Service wallet: {data.wallet ? "KSh " + data.wallet.balance.toLocaleString("en-KE") : "Unable to verify balance"}</p>}
     {data && !data.connection && <p>Channel connection could not be checked.</p>}
+    {data?.history && <section><h2>PayHero account history (read-only)</h2><p>Checked {data.history.recordsChecked} of {data.history.totalRecords} records.</p>{data.history.matches.map((m:any)=><p key={m.reference}>{m.reference}: {m.found ? "Reference found" : "No exact reference in checked records"}</p>)}<p>Missing references do not prove a payment failed.</p></section>}
+    {data && !data.history && <p>Account history could not be checked.</p>}
     {data?.test && <section>
       <p>Recorded test status: {data.test.status}</p>
+      <p>Initiation diagnostic: {data.diagnostic || "Not retained for this earlier attempt"}</p>
       <p>Original test reference: {data.test.external_reference || "Refresh connection check"}</p>
       <p>Provider reference recorded: {data.test.has_provider_reference ? "Yes" : "No"}</p>
       <p>Checkout reference recorded: {data.test.has_checkout_reference ? "Yes" : "No"}</p>
