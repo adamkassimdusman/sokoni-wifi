@@ -18,5 +18,5 @@ CREATE TABLE IF NOT EXISTS rate_limits(key text PRIMARY KEY,hits int NOT NULL,re
 
 CREATE TABLE IF NOT EXISTS owner_bootstrap_state(id int PRIMARY KEY CHECK(id=1), configured_hash text NOT NULL);
 
--- Isolated owner-requested zero-charge hardware test; not a billing entitlement.
+-- Isolated owner-requested zero-charge hardware test, not a billing entitlement.
 CREATE TABLE IF NOT EXISTS router_test_job(id int PRIMARY KEY CHECK(id=1), job_id text UNIQUE NOT NULL, ip text NOT NULL, mac text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), claim_until timestamptz NOT NULL, cooldown_until timestamptz NOT NULL, claimed_at timestamptz);
