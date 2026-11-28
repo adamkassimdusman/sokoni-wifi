@@ -1,5 +1,8 @@
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { DB, tx, rows } from "./db";
+function requireLocalSimulation() {
+  if (process.env.VERCEL || process.env.NODE_ENV === "production") throw Error("Simulation is disabled on hosted or production installations.");
+}
 export const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 export const id = () => randomUUID();
 export function phone(s: string) {
@@ -50,6 +53,7 @@ async function grant(d: DB, key: string, p: any, kind: string, now: Date) {
   return eid;
 }
 export async function trial(key: string, now = new Date()) {
+  requireLocalSimulation();
   return tx(async (d) => {
     await device(d, key);
     const s = (await d.query("SELECT * FROM settings")).rows[0];
@@ -73,6 +77,7 @@ export async function trial(key: string, now = new Date()) {
   });
 }
 export async function order(key: string, pid: string, mobile: string) {
+  requireLocalSimulation();
   const normalized = phone(mobile);
   return tx(async (d) => {
     await device(d, key);
@@ -97,6 +102,7 @@ export async function verifySimulated(
   outcome: string,
   now = new Date(),
 ) {
+  requireLocalSimulation();
   return tx(async (d) => {
     const o = (
       await d.query("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [oid])
@@ -124,6 +130,7 @@ export async function verifySimulated(
   });
 }
 export async function synchronize(now = new Date()) {
+  requireLocalSimulation();
   return tx(async (d) => {
     await d.query(
       "UPDATE entitlements SET status='expired' WHERE expires_at<=$1 AND status IN ('active','pending')",
@@ -209,6 +216,7 @@ export async function vouchers(
   });
 }
 export async function redeem(key: string, code: string, now = new Date()) {
+  requireLocalSimulation();
   return tx(async (d) => {
     await device(d, key);
     const h = hash(code.trim().toUpperCase());

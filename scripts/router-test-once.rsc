@@ -2,7 +2,7 @@
 # Replace REPLACE_WITH_ROUTER_TOKEN privately before pasting the entire block.
 # Keep management access open and do not interrupt the script during its two-minute run.
 {
-  :local token "d69dd7d0721b2a23553859398d5d612b2ab4fb2cbf2a1e912cd9aa75dba8eb1a";
+  :local token "REPLACE_WITH_ROUTER_TOKEN";
   :if (([:len $token] != 64) || ($token ~ "[^0-9a-f]")) do={ :error "Invalid token format"; }
   :local fetched [/tool fetch url="https://sokoni-wifi.vercel.app/api/router/test-job" http-method=post http-data="" http-header-field=("Authorization: Bearer " . $token) check-certificate=yes output=user as-value];
   :local payload ($fetched->"data");

@@ -160,7 +160,7 @@ export default function Dashboard() {
             }
           }}
         >
-          <span className="badge">LOCAL SIMULATION</span>
+          <span className="badge">SOKONI WIFI</span>
           <h2>Welcome back</h2>
           <p>Sign in to your network workspace.</p>
           <label>
@@ -186,7 +186,7 @@ export default function Dashboard() {
           </button>
           <p role="status">{notice}</p>
           <small>
-            Run <code>npm run bootstrap</code> to create your administrator.
+            Authorized administrators only.
           </small>
           <a href="/portal">
             Open customer portal <ExternalLink size={14} />
@@ -196,6 +196,7 @@ export default function Dashboard() {
     );
   if (!data)
     return <div className="loading">Loading network data… {notice}</div>;
+  const live = data.mode === "production";
   const paid = data.orders.filter((o: any) => o.status === "paid");
   const today = new Date().toLocaleDateString("en-CA", {
     timeZone: "Africa/Nairobi",
@@ -259,7 +260,7 @@ export default function Dashboard() {
                         </span>
                         <div>
                           Device {s.device_id.slice(0, 6)}
-                          <small>{s.kind} access · simulated</small>
+                          <small>{s.kind} access{live ? "" : " · simulated"}</small>
                         </div>
                       </div>
                     </td>
@@ -275,6 +276,7 @@ export default function Dashboard() {
                     </td>
                     <td>
                       <div className="actions">
+                        {live ? <a href="/billing">Manage access</a> : <>
                         <button
                           disabled={busy}
                           onClick={() =>
@@ -309,6 +311,7 @@ export default function Dashboard() {
                         >
                           End
                         </button>
+                        </>}
                       </div>
                     </td>
                   </tr>
@@ -363,7 +366,7 @@ export default function Dashboard() {
         </div>
         <div className="nav-label">WORKSPACE</div>
         <nav>
-          {nav.map(([title, Icon]) => (
+          {nav.filter(([title])=>!live || title!=="Vouchers").map(([title, Icon]) => (
             <button
               key={title}
               className={page === title ? "selected" : ""}
@@ -384,9 +387,9 @@ export default function Dashboard() {
         </nav>
         <div className="sidebar-bottom">
           <div className="network-mini">
-            <span className="status pending">Simulation mode</span>
-            <p>No live router connected</p>
-            <small>Your network is unchanged.</small>
+            <span className={"status "+(live && data.network?.online ? "active":"pending")}>{live ? "Production billing" : "Simulation mode"}</span>
+            <p>{live ? (data.network?.online ? "Live router reporting" : "Live agent not reporting") : "No live router connected"}</p>
+            <small>{live ? "Actual router data only" : "Your network is unchanged."}</small>
           </div>
           <button
             className="account"
@@ -457,11 +460,10 @@ export default function Dashboard() {
           <div className="sim-banner">
             <ShieldCheck size={18} />
             <span>
-              <strong>Safe testing environment.</strong> Payments and router
-              access are simulated. All metrics come from your local database.
+              {live ? <><strong>Production workspace.</strong> Router-confirmed access and recorded payments only. {data.manualEnabled ? "Owner-verified billing enabled." : "Paid activation locked pending validation."} Online checkout unavailable.</> : <><strong>Safe testing environment.</strong> Payments and router access are simulated. All metrics come from your local database.</>}
             </span>
-            <a href="/portal">
-              Try the portal <ExternalLink size={14} />
+            <a href={live?"/billing":"/portal"}>
+              {live?"Live billing":"Try the portal"} <ExternalLink size={14} />
             </a>
           </div>
           {notice && (
@@ -479,25 +481,25 @@ export default function Dashboard() {
                   [
                     "Today's revenue",
                     money(revenueToday),
-                    "Verified simulated payments",
+                    live ? "Recorded, owner-verified receipts" : "Verified simulated payments",
                     Wallet,
                   ],
                   [
                     "Active sessions",
-                    active.length,
-                    "Router authorizations · simulated",
+                    live ? (data.network?.online ? data.network.active_count : "—") : active.length,
+                    live ? "Reported by physical router" : "Router authorizations · simulated",
                     Users,
                   ],
                   [
                     "Free trials",
-                    trials.length,
+                    live ? (data.network?.online ? data.network.trial_count : "—") : trials.length,
                     "Currently active trials",
                     Wifi,
                   ],
                   [
                     "Total customers",
                     data.devices.length,
-                    "Recognized browser devices",
+                    live ? "Devices in live billing ledger" : "Recognized browser devices",
                     Activity,
                   ],
                 ].map(([label, value, hint, Icon]: any) => (
@@ -594,14 +596,14 @@ export default function Dashboard() {
                     <Router size={66} strokeWidth={1.2} />
                   </div>
                   <h3>MikroTik hAP lite</h3>
-                  <p>Target hardware · not yet discovered</p>
+                  <p>{live ? "Physical router · outbound agent" : "Target hardware · not yet discovered"}</p>
                   <span
                     className={
                       "status " +
                       (data.settings.router_online ? "active" : "expired")
                     }
                   >
-                    Simulator{" "}
+                    {live ? "Router" : "Simulator"}{" "}
                     {data.settings.router_online ? "online" : "offline"}
                   </span>
                   <div className="network-details">
@@ -615,7 +617,7 @@ export default function Dashboard() {
                       </strong>
                     </div>
                     <div>
-                      Firmware / IP <strong>Not inspected</strong>
+                      {live ? "Last report" : "Firmware / IP"} <strong>{live && data.network?.seen_at ? date(data.network.seen_at) : "Not available"}</strong>
                     </div>
                     <div>
                       Physical throughput <strong>Unavailable</strong>
@@ -705,7 +707,8 @@ export default function Dashboard() {
               <div className="panel-heading">
                 <div>
                   <h2>Payment transactions</h2>
-                  <p>Only an administrator can resolve simulated payments.</p>
+                  <p>{live ? "Owner-reconciled payment records; online checkout is not available yet." : "Only an administrator can resolve simulated payments."}</p>
+                  {live && <><a href="/billing">Open live billing</a> · <a href="/payhero-test">PayHero diagnostics</a></>}
                 </div>
                 <button onClick={() => exportCSV("payments", data.orders)}>
                   <Download size={16} /> Export CSV
@@ -719,7 +722,7 @@ export default function Dashboard() {
                       <th>Package</th>
                       <th>Amount</th>
                       <th>Status</th>
-                      <th>Receipt / simulation controls</th>
+                      <th>{live?"Receipt":"Receipt / simulation controls"}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -737,7 +740,7 @@ export default function Dashboard() {
                           </span>
                         </td>
                         <td>
-                          {o.status === "pending" ? (
+                          {!live && o.status === "pending" ? (
                             <div className="actions">
                               {["paid", "failed", "cancelled"].map(
                                 (outcome) => (
@@ -882,7 +885,8 @@ export default function Dashboard() {
               </section>
             </>
           )}
-          {page === "Network" && (
+          {page === "Network" && live && <section className="panel padded"><h2>Physical MikroTik router</h2><p>{data.network?.online ? "Authenticated live agent is reporting." : "Install and verify the new production agent. Router connectivity is not confirmed."}</p><p>Last report: {data.network?.seen_at ? date(data.network.seen_at) : "None"}</p><a href="/billing">Manage real sessions and billing</a></section>}
+          {page === "Network" && !live && (
             <>
               <section className="panel padded">
                 <span className="badge">SIMULATED ADAPTER</span>
