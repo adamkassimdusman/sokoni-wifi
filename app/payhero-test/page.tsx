@@ -15,7 +15,7 @@ export default function PayheroTestPage() {
       const result = await res.json();
       if (!res.ok) { setNotice(result.error || "Request failed"); return; }
       if (!action) setData(result);
-      else { setNotice("Test status: " + result.status + (result.receipt ? " • Receipt: " + result.receipt : "")); setData((d:any)=>({...d,test:{status:result.status}})); }
+      else { setNotice("Test status: " + result.status + (result.receipt ? " • Receipt: " + result.receipt : "")); setData((d:any)=>({...d,test:{...d?.test,status:result.status}})); }
     } catch { setNotice("Request outcome unknown. Check status before doing anything else."); }
     finally { setBusy(false); setConfirm(false); }
   }
@@ -29,8 +29,14 @@ export default function PayheroTestPage() {
       <p>Configured channel: {data.connection.channelMatched ? "Found" : "Not verified"}</p>
       <p>Live KSh 1 test: {data.chargingEnabled ? "Enabled for owner only" : "Disabled"}</p>
     </section>}
+    {data && <p>Service wallet: {data.wallet ? "KSh " + data.wallet.balance.toLocaleString("en-KE") : "Unable to verify balance"}</p>}
+    {data && !data.connection && <p>Channel connection could not be checked.</p>}
     {data?.test && <section>
       <p>Recorded test status: {data.test.status}</p>
+      <p>Original test reference: {data.test.external_reference || "Refresh connection check"}</p>
+      <p>Provider reference recorded: {data.test.has_provider_reference ? "Yes" : "No"}</p>
+      <p>Checkout reference recorded: {data.test.has_checkout_reference ? "Yes" : "No"}</p>
+      <p>Attempted at: {data.test.created_at ? new Date(data.test.created_at).toLocaleString("en-KE", {timeZone:"Africa/Nairobi"}) : "Refresh connection check"} (Kenya time)</p>
       <button disabled={busy} onClick={()=>call("verify")}>Verify existing test</button>
       <p>Do not initiate another payment if the first result is uncertain.</p>
     </section>}
