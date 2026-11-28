@@ -19,6 +19,7 @@ import {
   audit,
   hash,
 } from "../../../lib/service";
+import { productionBilling, getLiveStatus } from "../../../lib/live-billing";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const integer = (min: number, max: number) =>
@@ -53,12 +54,12 @@ async function handle(req: NextRequest) {
         await rows("SELECT 1");
         return NextResponse.json({
           ok: true,
-          mode: "simulation",
+          mode: productionBilling() ? "production" : "simulation",
           database: "connected",
         });
       } catch {
         return NextResponse.json(
-          { ok: false, mode: "simulation", database: "unavailable" },
+          { ok: false, mode: productionBilling() ? "production" : "simulation", database: "unavailable" },
           { status: 503 },
         );
       }
@@ -104,7 +105,16 @@ async function handle(req: NextRequest) {
         );
         return NextResponse.json({ ok: true, signInRequired: true });
       }
-      await synchronize();
+      const live = productionBilling();
+      if (live && write && ["admin/session","admin/vouchers","admin/payment"].includes(path)) return NextResponse.json({error:"Use the live billing workspace. Simulator controls are disabled in production."},{status:403});
+      if (!live) await synchronize();
+      if (path === "admin/data" && live) {
+        const [status, settings, packages, logs] = await Promise.all([getLiveStatus(),rows("SELECT * FROM settings"),rows("SELECT * FROM packages ORDER BY price_minor"),rows("SELECT * FROM audit ORDER BY created_at DESC LIMIT 100")]);
+        const sessions = status.grants.map(g=>({...g,device_id:g.mac,name:g.package_name,kind:g.source==="hardware_test"?"hardware test":"paid",blocked:g.status==="revoked",starts_at:g.created_at}));
+        const orders = status.grants.filter(g=>g.source==="manual_verified").map(g=>({id:g.id,name:g.package_name,amount_minor:g.amount_minor,receipt:g.receipt,status:"paid",created_at:g.created_at,phone:""}));
+        const devices = Array.from(new Set(status.grants.map(g=>g.mac))).map(id=>({id}));
+        return NextResponse.json({mode:"production",settings:{...settings[0],router_online:!!status.router?.online},packages,sessions,orders,devices,vouchers:[],audit:logs,jobs:status.grants.filter(g=>g.status==="pending").map(g=>({id:g.id,status:"pending",attempts:g.last_offer?1:0,last_error:null})),network:status.router,manualEnabled:status.manualEnabled,serverTime:new Date()});
+      }
       if (path === "admin/data") {
         const [settings, packages, sessions, orders, devices, vs, logs, jobs] =
           await Promise.all([
@@ -242,7 +252,7 @@ async function handle(req: NextRequest) {
           codes: await vouchers(p.package_id, p.count, p.uses, p.days, a.email),
         });
       } else if (path === "admin/payment") {
-        if (process.env.VERCEL || process.env.LIPA_HARAKA_API_KEY)
+        if (process.env.VERCEL || process.env.LIPA_HARAKA_API_KEY || process.env.PAYHERO_AUTH_TOKEN || productionBilling())
           return NextResponse.json(
             {
               error:
@@ -260,17 +270,17 @@ async function handle(req: NextRequest) {
         await tx((d) => audit(d, a.email, "simulation.payment", p));
       } else if (path !== "admin/sync")
         return NextResponse.json({ error: "Not found" }, { status: 404 });
-      await synchronize();
+      if (!live) await synchronize();
       return NextResponse.json({ ok: true });
     }
     // Public hotspot preview: real access is enforced by RouterOS; no simulated customer purchases.
     if (
-      process.env.VERCEL_ENV === "production" &&
+      productionBilling() &&
       write &&
       ["trial", "orders", "redeem"].includes(path)
     )
       return NextResponse.json(
-        { error: "Online activation and payments are coming soon." },
+        { error: "Online checkout is temporarily unavailable; do not send payment through this portal." },
         { status: 503 },
       );
     const key = await customer();
@@ -278,7 +288,7 @@ async function handle(req: NextRequest) {
       await rateLimit("customer-global", 100);
       await rateLimit(key, 15);
     }
-    await synchronize();
+    if (!productionBilling()) await synchronize();
     if (path === "portal") {
       const [settings, packages, sessions, orders] = await Promise.all([
         rows(
@@ -297,10 +307,10 @@ async function handle(req: NextRequest) {
       return NextResponse.json({
         settings: settings[0],
         packages,
-        sessions,
-        orders,
+        sessions: productionBilling() ? [] : sessions,
+        orders: productionBilling() ? [] : orders,
         serverTime: new Date(),
-        mode: "simulation",
+        mode: productionBilling() ? "production" : "simulation",
       });
     }
     if (path === "trial") {
@@ -315,7 +325,7 @@ async function handle(req: NextRequest) {
     } else if (path === "redeem")
       await redeem(key, z.string().min(1).max(100).parse(body.code));
     else return NextResponse.json({ error: "Not found" }, { status: 404 });
-    await synchronize();
+    if (!productionBilling()) await synchronize();
     return NextResponse.json({ ok: true });
   } catch (e) {
     const message =
