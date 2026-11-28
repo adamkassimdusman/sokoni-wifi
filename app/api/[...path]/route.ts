@@ -240,6 +240,9 @@ async function handle(req: NextRequest) {
       await synchronize();
       return NextResponse.json({ ok: true });
     }
+    // Public hotspot preview: real access is enforced by RouterOS; no simulated customer purchases.
+    if (process.env.VERCEL_ENV === "production" && write && ["trial", "orders", "redeem"].includes(path))
+      return NextResponse.json({ error: "Online activation and payments are coming soon." }, { status: 503 });
     const key = await customer();
     if (write) {
       await rateLimit("customer-global", 100);
