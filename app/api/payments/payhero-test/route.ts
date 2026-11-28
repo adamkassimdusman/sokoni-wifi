@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { admin, rateLimit } from "../../../../lib/auth";
 import { rows, tx } from "../../../../lib/db";
 import { audit, phone } from "../../../../lib/service";
-import { payheroConfig, checkPayhero, initiatePayhero, verifyPayhero, payheroWallet } from "../../../../lib/payments/payhero";
+import { payheroConfig, checkPayhero, initiatePayhero, verifyPayhero, payheroWallet, payheroDiagnostic, inspectPayheroHistory } from "../../../../lib/payments/payhero";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const reply = (body: object, status = 200) => Response.json(body, { status, headers: {"Cache-Control": "no-store"} });
@@ -17,7 +17,9 @@ export async function GET() {
     const wallet = await payheroWallet(config).catch(() => null);
     const archived = (await rows("SELECT external_reference, original_status, archived_at FROM payhero_owner_test_archive WHERE slot=1"))[0] || null;
     const retryAvailable = !!test && test.status === "unknown" && !test.has_provider_reference && !test.has_checkout_reference && !test.receipt && !archived;
-    return reply({ connection, wallet, test, archived, retryAvailable, chargingEnabled: process.env.PAYHERO_OWNER_TEST_ENABLED === "1" });
+    const history = await inspectPayheroHistory([test?.external_reference, archived?.external_reference].filter((x): x is string => typeof x === "string"),config).catch(()=>null);
+    const diagnostic = test ? (await rows("SELECT details->>'diagnostic' AS code FROM audit WHERE action='payhero.test_initiation_error' AND details->>'external'=$1 ORDER BY created_at DESC LIMIT 1",[test.external_reference]))[0]?.code || null : null;
+    return reply({ connection, wallet, test, archived, history, diagnostic, retryAvailable, chargingEnabled: process.env.PAYHERO_OWNER_TEST_ENABLED === "1" });
   } catch { return reply({ error: "PayHero connection could not be verified. Check configuration and account." }, 503); }
 }
 export async function POST(req: Request) {
@@ -58,9 +60,13 @@ export async function POST(req: Request) {
         const payment = await initiatePayhero({phone:payer,reference:external,amountMinor:100},config);
         await rows("UPDATE payhero_owner_test SET provider_reference=$1,checkout_id=$2,status='pending' WHERE id=1 AND status='initiating' AND external_reference=$3",[payment.reference,payment.checkoutId,external]);
         return reply({status:"pending"});
-      } catch {
-        await rows("UPDATE payhero_owner_test SET status='unknown' WHERE id=1 AND status='initiating' AND external_reference=$1",[external]);
-        return reply({error:"Initiation outcome unknown. Do not retry; reconcile in PayHero."},502);
+      } catch (error) {
+        const diagnostic = payheroDiagnostic(error);
+        await tx(async d => {
+          await d.query("UPDATE payhero_owner_test SET status='unknown' WHERE id=1 AND status='initiating' AND external_reference=$1",[external]);
+          await audit(d,owner.email,"payhero.test_initiation_error",{external,diagnostic});
+        });
+        return reply({error:"Initiation outcome unknown ("+diagnostic+"). Do not retry; reconcile in PayHero."},502);
       }
     }
     if (body.action !== "verify") return reply({error:"Unknown action"},400);
