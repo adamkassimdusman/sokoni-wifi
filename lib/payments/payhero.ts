@@ -44,3 +44,9 @@ export async function verifyPayhero(input: { reference: string; checkoutId: stri
   if (!result.success || !/^[A-Z0-9]{8,20}$/.test(receipt) || (result.provider_reference && result.third_party_reference && result.provider_reference !== result.third_party_reference)) throw Error("Payment confirmation requires reconciliation");
   return { status: "provider_confirmed" as const, receipt };
 }
+
+// Read-only service wallet diagnostic. Never return account IDs or credentials.
+export async function payheroWallet(config: Config, transport: typeof fetch = fetch) {
+  const data = z.object({ wallet_type: z.literal("service_wallet"), currency: z.literal("KES"), available_balance: z.number().finite() }).parse(await request("/wallets?wallet_type=service_wallet", config, transport));
+  return { balance: data.available_balance, currency: data.currency };
+}
