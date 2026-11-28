@@ -1,0 +1,47 @@
+"use client";
+import { useState } from "react";
+
+export default function PayheroTestPage() {
+  const [data,setData] = useState<any>(null);
+  const [phone,setPhone] = useState("");
+  const [confirm,setConfirm] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const [notice,setNotice] = useState("");
+  async function call(action?: "start"|"verify") {
+    setBusy(true);
+    setNotice("");
+    try {
+      const res = await fetch("/api/payments/payhero-test", action ? {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(action === "start" ? {action,phone,confirm:"I AUTHORIZE KSH 1"} : {action})} : {cache:"no-store"});
+      const result = await res.json();
+      if (!res.ok) { setNotice(result.error || "Request failed"); return; }
+      if (!action) setData(result);
+      else { setNotice("Test status: " + result.status + (result.receipt ? " • Receipt: " + result.receipt : "")); setData((d:any)=>({...d,test:{status:result.status}})); }
+    } catch { setNotice("Request outcome unknown. Check status before doing anything else."); }
+    finally { setBusy(false); setConfirm(false); }
+  }
+  return <main style={{maxWidth:640,margin:"40px auto",padding:24}}>
+    <a href="/">Back to dashboard</a>
+    <h1>PayHero integration test</h1>
+    <p>Owner-only diagnostic. Customer payments are disabled. Checking the connection does not charge anything.</p>
+    <button className="primary" disabled={busy} onClick={()=>call()}>Check PayHero connection</button>
+    {data?.connection && <section>
+      <p>API authentication: {data.connection.authenticated ? "Connected" : "Not verified"}</p>
+      <p>Configured channel: {data.connection.channelMatched ? "Found" : "Not verified"}</p>
+      <p>Live KSh 1 test: {data.chargingEnabled ? "Enabled for owner only" : "Disabled"}</p>
+    </section>}
+    {data?.test && <section>
+      <p>Recorded test status: {data.test.status}</p>
+      <button disabled={busy} onClick={()=>call("verify")}>Verify existing test</button>
+      <p>Do not initiate another payment if the first result is uncertain.</p>
+    </section>}
+    {data?.chargingEnabled && data.connection?.channelMatched && !data.test && <form onSubmit={e=>{e.preventDefault(); if(confirm && !busy) void call("start");}}>
+      <h2>One live KSh 1 test</h2>
+      <p>This sends a real payment request to your own phone. PayHero fees may apply. No internet entitlement is issued by this diagnostic.</p>
+      <label>Your M-Pesa number<input type="tel" required value={phone} onChange={e=>setPhone(e.target.value)} maxLength={30}/></label>
+      <label><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> I authorize one real KSh 1 payment request to my phone.</label>
+      <button className="primary" disabled={busy || !confirm}>Send KSh 1 STK Push</button>
+    </form>}
+    <p role="status">{notice}</p>
+    <p>Provider confirmation is not a WiFi activation or a full reconciliation.</p>
+  </main>;
+}
