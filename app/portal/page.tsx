@@ -11,9 +11,19 @@ export default function Portal() {
   const [data, setData] = useState<any>(null),
     [sw, setSw] = useState(false),
     [error, setError] = useState(""),
-    [policy, setPolicy] = useState("");
+    [policy, setPolicy] = useState(""),
+    [trialState, setTrialState] = useState<"unknown" | "available" | "unavailable" | "retry">("unknown");
   const t = (en: string, kis: string) => (sw ? kis : en);
   const refresh = async () => setData(await api("portal"));
+  useEffect(() => {
+    const readState = () => {
+      const value = new URLSearchParams(window.location.search).get("trial");
+      setTrialState(value === "available" || value === "unavailable" || value === "retry" ? value : "unknown");
+    };
+    readState();
+    window.addEventListener("pageshow", readState);
+    return () => window.removeEventListener("pageshow", readState);
+  }, []);
   useEffect(() => {
     refresh().catch(() => setError("Packages are temporarily unavailable. Please try again."));
   }, []);
@@ -60,9 +70,15 @@ export default function Portal() {
         <div className="trial-card">
           <div>
             <span className="trial-icon"><Clock /></span>
-            <h2>{t("Your free Wi-Fi access", "Wi-Fi yako ya bure")}</h2>
-            <p>{t("The router provides 15 minutes of free access when eligible. If you have used your trial, explore the packages below.", "Ruta inatoa dakika 15 za bure unapostahiki. Ikiwa muda umeisha, angalia vifurushi hapa chini.")}</p>
+            <h2>{trialState === "unavailable" ? t("Your free access has ended or is unavailable", "Muda wa bure umeisha au haupatikani") : t("15 minutes of free Wi-Fi", "Dakika 15 za Wi-Fi bure")}</h2>
+            <p>{trialState === "unavailable" ? t("Choose an internet package below. Free access renews according to the router's trial policy.", "Chagua kifurushi hapa chini. Muda wa bure unarudi kulingana na sera ya ruta.") : trialState === "retry" ? t("The connection did not complete. Tap Connect to try again.", "Muunganisho haukukamilika. Bonyeza Unganisha kujaribu tena.") : t("Tap Connect to start your free session. Your available trial time is enforced by the Wi-Fi router.", "Bonyeza Unganisha kuanza muda wako wa bure. Ruta inasimamia muda wako.")}</p>
           </div>
+          {trialState !== "unavailable" && (
+            <a className="primary" style={{display:"flex",justifyContent:"center",alignItems:"center",gap:8,padding:"14px 18px",borderRadius:12,textDecoration:"none",fontWeight:700,background:"#008d75",color:"#fff"}} href="http://10.20.30.1/login?var=connect" referrerPolicy="no-referrer">
+              {t("Connect — Free Wi-Fi", "Unganisha — Wi-Fi bure")} <Wifi size={18} />
+            </a>
+          )}
+          {trialState === "unknown" && <small>{t("Connect to the Sokoni WiFi network first. This button only works on that network.", "Unganisha mtandao wa Sokoni WiFi kwanza.")}</small>}
           <small>{t("Online payment and paid activation are not available yet. Do not send money or share payment details.", "Malipo na uanzishaji wa vifurushi bado haupatikani. Usitume pesa au taarifa za malipo.")}</small>
         </div>
       </section>
