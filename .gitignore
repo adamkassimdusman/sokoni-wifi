@@ -12,3 +12,6 @@ backups/
 *.pem
 *.key
 router-exports/
+
+LIVE_ACCESS.txt
+.bootstrap-hash

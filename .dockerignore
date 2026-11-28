@@ -6,3 +6,6 @@ node_modules
 *.tsbuildinfo
 LOCAL_ACCESS.txt
 backups
+
+LIVE_ACCESS.txt
+.bootstrap-hash

@@ -29,13 +29,18 @@ export async function db(): Promise<DB> {
             : path.resolve(/* turbopackIgnore: true */ dir),
         );
       }
+      const init = conn instanceof Pool ? await conn.connect() : conn;
+      try {
+      await init.query("BEGIN");
+      if (conn instanceof Pool)
+        await init.query("SELECT pg_advisory_xact_lock(73420911)");
       for (const statement of readFileSync(
         path.join(process.cwd(), "lib/schema.sql"),
         "utf8",
       )
         .split(";")
         .filter((s) => s.trim()))
-        await conn.query(statement);
+        await init.query(statement);
       const rows = [
         ["trial", "Free Trial", 15, 0, 2],
         ["quick", "Quick Browsing", 60, 1000, 3],
@@ -45,10 +50,25 @@ export async function db(): Promise<DB> {
         ["monthly", "Monthly", 43200, 80000, 10],
       ];
       for (const p of rows)
-        await conn.query(
+        await init.query(
           "INSERT INTO packages(id,name,minutes,price_minor,download) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
           p,
         );
+      if (process.env.ADMIN_BOOTSTRAP_EMAIL && process.env.ADMIN_BOOTSTRAP_HASH) {
+        if (!/^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/.test(process.env.ADMIN_BOOTSTRAP_HASH))
+          throw new Error("Invalid administrator bootstrap hash");
+        await init.query(
+          "INSERT INTO admins(id,email,password_hash) VALUES('initial-owner',$1,$2) ON CONFLICT DO NOTHING",
+          [process.env.ADMIN_BOOTSTRAP_EMAIL.toLowerCase(), process.env.ADMIN_BOOTSTRAP_HASH],
+        );
+      }
+      await init.query("COMMIT");
+      } catch (error) {
+        await init.query("ROLLBACK");
+        throw error;
+      } finally {
+        if ("release" in init) (init as any).release();
+      }
       return conn;
     })();
   return globalDB.sokoniDB;
