@@ -22,3 +22,5 @@ CREATE TABLE IF NOT EXISTS owner_bootstrap_state(id int PRIMARY KEY CHECK(id=1),
 CREATE TABLE IF NOT EXISTS router_test_job(id int PRIMARY KEY CHECK(id=1), job_id text UNIQUE NOT NULL, ip text NOT NULL, mac text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), claim_until timestamptz NOT NULL, cooldown_until timestamptz NOT NULL, claimed_at timestamptz);
 
 CREATE TABLE IF NOT EXISTS payhero_owner_test(id int PRIMARY KEY CHECK(id=1), external_reference text UNIQUE NOT NULL, phone text NOT NULL, amount_minor int NOT NULL CHECK(amount_minor=100), status text NOT NULL CHECK(status IN ('initiating','pending','unknown','provider_confirmed','failed')), provider_reference text UNIQUE, checkout_id text UNIQUE, receipt text UNIQUE, created_at timestamptz NOT NULL DEFAULT now(), last_checked timestamptz);
+
+CREATE TABLE IF NOT EXISTS payhero_owner_test_archive(slot int PRIMARY KEY CHECK(slot=1), external_reference text UNIQUE NOT NULL, phone text NOT NULL, amount_minor int NOT NULL, original_status text NOT NULL, created_at timestamptz NOT NULL, archived_at timestamptz NOT NULL DEFAULT now(), reconciled_by text NOT NULL, reconciliation_note text NOT NULL);
