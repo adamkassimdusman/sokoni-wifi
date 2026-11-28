@@ -62,7 +62,7 @@
   :if (([:tonum $seconds]<1)||([:tonum $seconds]>2678400)||([:tonum $up]<1)||([:tonum $up]>1000)||([:tonum $down]<1)||([:tonum $down]>1000)) do={:error "Invalid limits";}
   :local hosts [/ip hotspot host find where server="cw-hotspot" and mac-address=$mac];
   :if ([:len $hosts]!=1) do={:return;}
-  :local ip [/ip hotspot host get ($hosts->0) address];
+  :local ip [:tostr [/ip hotspot host get ($hosts->0) address]];
   :if (!($ip~"^10[.]20[.]30[.][0-9]+$") || ($ip="10.20.30.1")) do={:return;}
   :if ([:len [/ip hotspot active find where server="cw-hotspot" and mac-address=$mac]]>0) do={:return;}
   :local n ("sw-live-" . $id);
@@ -72,7 +72,7 @@
   :do {
     /ip hotspot user profile add name=$n shared-users=1 add-mac-cookie=no session-timeout=$duration rate-limit=($up . "M/" . $down . "M");
     /ip hotspot user add name=$n password=$pass profile=$n server=cw-hotspot mac-address=$mac limit-uptime=$duration comment="Sokoni managed live";
-    /ip hotspot active login ip=$ip user=$n password=$pass;
+    /ip hotspot active login ip=[:toip $ip] user=$n password=$pass;
     :if ([:len [/ip hotspot active find where user=$n and mac-address=$mac]]!=1) do={:error "Activation not confirmed";}
   } on-error={
     /ip hotspot active remove [find where user=$n];
