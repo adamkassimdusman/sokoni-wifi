@@ -39,6 +39,7 @@ export async function pollLiveRouter(raw: string) {
     const active = new Set(report.active);
     const all = (await d.query("SELECT * FROM live_access WHERE expires_at>now() AND revoked_at IS NULL ORDER BY last_offer ASC NULLS FIRST,created_at ASC FOR UPDATE")).rows;
     const valid = new Set(all.map(g=>g.id));
+    for (const g of all) if (!active.has(g.id) && g.last_seen) await d.query("UPDATE live_access SET last_seen=NULL WHERE id=$1",[g.id]);
     for (const id of report.active) if (!valid.has(id)) return "REVOKE|"+id;
     for (const id of report.active) await d.query("UPDATE live_access SET last_seen=now() WHERE id=$1 AND expires_at>now() AND revoked_at IS NULL",[id]);
     const pending = all.find(g=>!active.has(g.id) && (!g.last_offer || Date.now()-new Date(g.last_offer).getTime()>25000) && new Date(g.expires_at).getTime()-Date.now()>10000);
