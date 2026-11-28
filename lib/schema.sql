@@ -27,4 +27,4 @@ CREATE TABLE IF NOT EXISTS payhero_owner_test_archive(slot int PRIMARY KEY CHECK
 
 CREATE TABLE IF NOT EXISTS live_access(id text PRIMARY KEY, mac text NOT NULL, package_id text NOT NULL REFERENCES packages(id), package_name text NOT NULL, amount_minor int NOT NULL CHECK(amount_minor>=0), receipt text UNIQUE, source text NOT NULL CHECK(source IN ('manual_verified','hardware_test')), minutes int NOT NULL CHECK(minutes>0), download int NOT NULL, upload int NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, revoked_at timestamptz, last_seen timestamptz, last_offer timestamptz, actor text NOT NULL);
 CREATE INDEX IF NOT EXISTS live_access_deadline ON live_access(expires_at);
-CREATE TABLE IF NOT EXISTS live_router_state(id int PRIMARY KEY CHECK(id=1), seen_at timestamptz NOT NULL, active_count int NOT NULL, managed_count int NOT NULL);
+CREATE TABLE IF NOT EXISTS live_router_state(id int PRIMARY KEY CHECK(id=1), seen_at timestamptz NOT NULL, active_count int NOT NULL, managed_count int NOT NULL, trial_count int NOT NULL);
