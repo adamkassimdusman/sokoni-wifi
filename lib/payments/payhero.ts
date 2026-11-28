@@ -8,15 +8,31 @@ export function payheroConfig(env: { PAYHERO_AUTH_TOKEN?: string; PAYHERO_CHANNE
   return { authorization: "Basic " + token, channelId: Number(channel) };
 }
 type Config = ReturnType<typeof payheroConfig>;
+export class PayheroDiagnosticError extends Error {
+  constructor(public readonly diagnostic: string) { super(diagnostic); }
+}
+export function payheroDiagnostic(error: unknown): string {
+  return error instanceof PayheroDiagnosticError ? error.diagnostic : "LOCAL_OR_UNEXPECTED_ERROR";
+}
+// Classify provider errors without retaining raw responses, credentials or payer details.
+export function classifyPayheroError(status: number, payload: unknown): string {
+  const body = payload && typeof payload === "object" ? payload as Record<string,unknown> : {};
+  const message = [body.message,body.error,body.error_message,body.detail,body.error_description].filter(x => typeof x === "string").join(" ").toLowerCase();
+  const category = /insufficient|balance|wallet|float/.test(message) ? "BALANCE_OR_COST" : /minimum|amount/.test(message) ? "AMOUNT" : /channel|till|paybill/.test(message) ? "CHANNEL" : /phone|msisdn/.test(message) ? "PHONE" : /kyc|verif|activat|approv/.test(message) ? "ACCOUNT_VERIFICATION" : /callback/.test(message) ? "CALLBACK" : /reference/.test(message) ? "REFERENCE" : /limit|blocked|abuse/.test(message) ? "LIMIT" : "UNCLASSIFIED";
+  return "HTTP_" + status + "_" + category;
+}
 async function request(path: string, config: Config, transport: typeof fetch, body?: object) {
-  const response = await transport(base + path, {
+  let response: Response;
+  try { response = await transport(base + path, {
     method: body ? "POST" : "GET",
     headers: { Authorization: config.authorization, "Content-Type": "application/json", Accept: "application/json" },
     ...(body ? {body: JSON.stringify(body)} : {}),
     redirect: "error", cache: "no-store", signal: AbortSignal.timeout(25000),
-  });
-  if (!response.ok) throw Error("PayHero request not confirmed (" + response.status + ")");
-  return response.json();
+  }); } catch { throw new PayheroDiagnosticError("TRANSPORT_OR_TIMEOUT"); }
+  let payload: unknown;
+  try { payload = await response.json(); } catch { throw new PayheroDiagnosticError("HTTP_" + response.status + "_NON_JSON"); }
+  if (!response.ok) throw new PayheroDiagnosticError(classifyPayheroError(response.status,payload));
+  return payload as any;
 }
 export async function checkPayhero(config: Config, transport: typeof fetch = fetch) {
   // Read-only: do not return the merchant's channel list or any secrets.
@@ -28,10 +44,11 @@ export async function checkPayhero(config: Config, transport: typeof fetch = fet
 export async function initiatePayhero(input: { phone: string; reference: string; amountMinor: number }, config: Config, transport: typeof fetch = fetch) {
   if (!/^254[17]\d{8}$/.test(input.phone) || !/^[A-Za-z0-9-]{1,100}$/.test(input.reference) ||
       !Number.isSafeInteger(input.amountMinor) || input.amountMinor < 100 || input.amountMinor % 100 !== 0) throw Error("Invalid payment request");
-  const result = z.object({ success: z.literal(true), status: z.literal("QUEUED"), reference: z.string().min(1).max(200), CheckoutRequestID: z.string().min(1).max(200) }).parse(
+  const result = z.object({ success: z.literal(true), status: z.literal("QUEUED"), reference: z.string().min(1).max(200), CheckoutRequestID: z.string().min(1).max(200) }).safeParse(
     await request("/payments", config, transport, { amount: input.amountMinor / 100, phone_number: "0" + input.phone.slice(3), channel_id: config.channelId, provider: "m-pesa", external_reference: input.reference })
   );
-  return { reference: result.reference, checkoutId: result.CheckoutRequestID };
+  if (!result.success) throw new PayheroDiagnosticError("INITIATION_RESPONSE_SCHEMA_MISMATCH");
+  return { reference: result.data.reference, checkoutId: result.data.CheckoutRequestID };
 }
 export async function verifyPayhero(input: { reference: string; checkoutId: string }, config: Config, transport: typeof fetch = fetch) {
   if (!input.reference || input.reference.length > 200 || !input.checkoutId) throw Error("Missing stored payment reference");
@@ -49,4 +66,11 @@ export async function verifyPayhero(input: { reference: string; checkoutId: stri
 export async function payheroWallet(config: Config, transport: typeof fetch = fetch) {
   const data = z.object({ wallet_type: z.literal("service_wallet"), currency: z.literal("KES"), available_balance: z.number().finite() }).parse(await request("/wallets?wallet_type=service_wallet", config, transport));
   return { balance: data.available_balance, currency: data.currency };
+}
+
+// Read-only, bounded account history. Absence is never proof a payment failed.
+export async function inspectPayheroHistory(references: string[], config: Config, transport: typeof fetch = fetch) {
+  const schema = z.object({transactions:z.array(z.object({transaction_reference:z.string().nullable().optional(), provider_reference:z.string().nullable().optional(), created_at:z.string().optional()})),pagination:z.object({count:z.number().int().nonnegative(),next_page:z.number().int().positive().nullable().optional()})});
+  const result = schema.parse(await request("/transactions?page=1&per=50",config,transport));
+  return {recordsChecked:result.transactions.length,totalRecords:result.pagination.count,morePages:!!result.pagination.next_page,matches:references.map(reference=>({reference,found:result.transactions.some(t=>t.transaction_reference===reference||t.provider_reference===reference)}))};
 }
