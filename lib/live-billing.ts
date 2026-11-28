@@ -3,7 +3,7 @@ import { rows, tx } from "./db";
 import { audit } from "./service";
 import { routerAuthorized } from "./router-test";
 
-export const productionBilling = () => process.env.VERCEL_ENV === "production" || (!process.env.VERCEL && process.env.NODE_ENV === "production");
+export const productionBilling = () => Boolean(process.env.VERCEL) || process.env.NODE_ENV === "production";
 export const liveTokenReady = () => /^[a-f0-9]{64}$/.test(process.env.ROUTER_LIVE_TOKEN || "") && process.env.ROUTER_LIVE_TOKEN !== process.env.ROUTER_AGENT_TOKEN;
 export const liveRouterAuthorized = (header: string|null) => liveTokenReady() && routerAuthorized(header, process.env.ROUTER_LIVE_TOKEN);
 export const manualBillingEnabled = () => liveTokenReady() && process.env.LIVE_MANUAL_BILLING_ENABLED === "1";
