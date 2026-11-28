@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { admin, rateLimit } from "../../../../lib/auth";
 import { rows, tx } from "../../../../lib/db";
 import { audit, phone } from "../../../../lib/service";
-import { payheroConfig, checkPayhero, initiatePayhero, verifyPayhero } from "../../../../lib/payments/payhero";
+import { payheroConfig, checkPayhero, initiatePayhero, verifyPayhero, payheroWallet } from "../../../../lib/payments/payhero";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const reply = (body: object, status = 200) => Response.json(body, { status, headers: {"Cache-Control": "no-store"} });
@@ -11,9 +11,11 @@ export async function GET() {
   if (!owner) return reply({ error: "Sign in required" }, 401);
   try {
     await rateLimit("payhero-test-read:" + owner.id, 12);
-    const connection = await checkPayhero(payheroConfig());
-    const test = (await rows("SELECT status,created_at,receipt FROM payhero_owner_test WHERE id=1"))[0] || null;
-    return reply({ connection, test, chargingEnabled: process.env.PAYHERO_OWNER_TEST_ENABLED === "1" });
+    const test = (await rows("SELECT status,created_at,external_reference,provider_reference IS NOT NULL AS has_provider_reference,checkout_id IS NOT NULL AS has_checkout_reference,receipt FROM payhero_owner_test WHERE id=1"))[0] || null;
+    const config = payheroConfig();
+    const connection = await checkPayhero(config).catch(() => null);
+    const wallet = await payheroWallet(config).catch(() => null);
+    return reply({ connection, wallet, test, chargingEnabled: process.env.PAYHERO_OWNER_TEST_ENABLED === "1" });
   } catch { return reply({ error: "PayHero connection could not be verified. Check configuration and account." }, 503); }
 }
 export async function POST(req: Request) {
