@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-store"><title>Sokoni WiFi</title>
+$(if logged-in == 'yes')
+<meta http-equiv="refresh" content="0;url=$(link-status)">
+$(else)
+$(if trial == 'yes')
+$(if var == 'connect')
+$(if error == '')
+<meta http-equiv="refresh" content="0;url=$(link-login-only)?username=T-$(mac-esc)&amp;dst=http%3A%2F%2F10.20.30.1%2Fstatus">
+$(else)
+<meta http-equiv="refresh" content="0;url=https://sokoni-wifi.vercel.app/portal?trial=retry">
+$(endif)
+$(else)
+<meta http-equiv="refresh" content="0;url=https://sokoni-wifi.vercel.app/portal?trial=available">
+$(endif)
+$(else)
+<meta http-equiv="refresh" content="0;url=https://sokoni-wifi.vercel.app/portal?trial=unavailable">
+$(endif)
+$(endif)
+<style>*{box-sizing:border-box}body{margin:0;background:#f3f7f4;color:#183c31;font:16px system-ui,sans-serif}main{max-width:420px;margin:auto;padding:24px}h1{font-size:26px;margin:12px 0}p{line-height:1.5}a{display:block;text-align:center;border-radius:10px;background:#007d65;color:#fff;padding:14px;margin:12px 0;text-decoration:none;font-weight:700}small{color:#51695e}</style></head><body><main><strong>SOKONI WIFI</strong><h1>Internet packages</h1><p>Opening your billing page…</p>$(if logged-in == 'yes')<a href="$(link-status)">Connection status</a>$(else)$(if trial == 'yes')<a href="https://sokoni-wifi.vercel.app/portal?trial=available">View internet packages</a><a href="$(link-login-only)?var=connect">Connect free — 15 minutes</a>$(else)<a href="https://sokoni-wifi.vercel.app/portal?trial=unavailable">View internet packages</a>$(endif)$(endif)</main></body></html>
