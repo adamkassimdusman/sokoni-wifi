@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const base = "https://backend.payhero.co.ke/api/v2";
-export function payheroConfig(env = process.env) {
+export function payheroConfig(env: { PAYHERO_AUTH_TOKEN?: string; PAYHERO_CHANNEL_ID?: string } = process.env) {
   const token = (env.PAYHERO_AUTH_TOKEN || "").trim().replace(/^Basic\s+/i, "");
   const channel = (env.PAYHERO_CHANNEL_ID || "").trim();
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(token) || !/^[1-9]\d{0,9}$/.test(channel) || !Number.isSafeInteger(Number(channel))) throw Error("PayHero configuration invalid");
@@ -23,7 +23,7 @@ export async function checkPayhero(config: Config, transport: typeof fetch = fet
   const data = await request("/payment_channels", config, transport);
   const list = Array.isArray(data) ? data : data?.payment_channels;
   if (!Array.isArray(list)) return { authenticated: true, channelMatched: false, channelListRecognized: false };
-  return { authenticated: true, channelMatched: list.some((c: any) => c && String(c.id) === String(config.channelId)), channelListRecognized: true };
+  return { authenticated: true, channelMatched: list.some((c: any) => c && String(c.id) === String(config.channelId) && c.is_active !== false), channelListRecognized: true };
 }
 export async function initiatePayhero(input: { phone: string; reference: string; amountMinor: number }, config: Config, transport: typeof fetch = fetch) {
   if (!/^254[17]\d{8}$/.test(input.phone) || !/^[A-Za-z0-9-]{1,100}$/.test(input.reference) ||
