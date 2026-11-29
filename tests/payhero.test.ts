@@ -33,3 +33,10 @@ test("verification requires stored reference, provider and authentic server stat
   await assert.rejects(verifyPayhero(input,config,mock({...body,provider_reference:""})));
   await assert.rejects(verifyPayhero(input,config,mock({...body,success:false})));
 });
+
+test("authenticated provider status may omit checkout ID as documented, but must match original reference and receipt",async()=>{
+ const input={reference:"ref-1",checkoutId:"checkout-1"};
+ const body={reference:"ref-1",provider:"m-pesa",status:"SUCCESS",success:true,provider_reference:"SAE3YULR0Y",third_party_reference:"SAE3YULR0Y",CheckoutRequestID:""};
+ assert.deepEqual(await verifyPayhero(input,config,mock(body)),{status:"provider_confirmed",receipt:"SAE3YULR0Y"});
+ await assert.rejects(verifyPayhero(input,config,mock({...body,third_party_reference:"OTHER12345"})));
+});
