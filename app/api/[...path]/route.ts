@@ -111,7 +111,7 @@ async function handle(req: NextRequest) {
       if (path === "admin/data" && live) {
         const [status, settings, packages, logs] = await Promise.all([getLiveStatus(),rows("SELECT * FROM settings"),rows("SELECT * FROM packages ORDER BY price_minor"),rows("SELECT * FROM audit ORDER BY created_at DESC LIMIT 100")]);
         const sessions = status.grants.map(g=>({...g,device_id:g.mac,name:g.package_name,kind:g.source==="hardware_test"?"hardware test":"paid",blocked:g.status==="revoked",starts_at:g.created_at}));
-        const orders = status.grants.filter(g=>g.source==="manual_verified").map(g=>({id:g.id,name:g.package_name,amount_minor:g.amount_minor,receipt:g.receipt,status:"paid",created_at:g.created_at,phone:""}));
+        const orders = status.grants.filter(g=>g.source==="manual_verified"||g.source==="payhero_verified").map(g=>({id:g.id,name:g.package_name,amount_minor:g.amount_minor,receipt:g.receipt,status:"paid",created_at:g.created_at,phone:""}));
         const devices = Array.from(new Set(status.grants.map(g=>g.mac))).map(id=>({id}));
         return NextResponse.json({mode:"production",settings:{...settings[0],router_online:!!status.router?.online},packages,sessions,orders,devices,vouchers:[],audit:logs,jobs:status.grants.filter(g=>g.status==="pending").map(g=>({id:g.id,status:"pending",attempts:g.last_offer?1:0,last_error:null})),network:status.router,manualEnabled:status.manualEnabled,serverTime:new Date()});
       }

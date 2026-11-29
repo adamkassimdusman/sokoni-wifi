@@ -41,11 +41,11 @@ export async function checkPayhero(config: Config, transport: typeof fetch = fet
   if (!Array.isArray(list)) return { authenticated: true, channelMatched: false, channelListRecognized: false };
   return { authenticated: true, channelMatched: list.some((c: any) => c && String(c.id) === String(config.channelId) && c.is_active !== false), channelListRecognized: true };
 }
-export async function initiatePayhero(input: { phone: string; reference: string; amountMinor: number }, config: Config, transport: typeof fetch = fetch) {
+export async function initiatePayhero(input: { phone: string; reference: string; amountMinor: number; callbackUrl?: string }, config: Config, transport: typeof fetch = fetch) {
   if (!/^254[17]\d{8}$/.test(input.phone) || !/^[A-Za-z0-9-]{1,100}$/.test(input.reference) ||
       !Number.isSafeInteger(input.amountMinor) || input.amountMinor < 100 || input.amountMinor % 100 !== 0) throw Error("Invalid payment request");
   const result = z.object({ success: z.literal(true), status: z.literal("QUEUED"), reference: z.string().min(1).max(200), CheckoutRequestID: z.string().min(1).max(200) }).safeParse(
-    await request("/payments", config, transport, { amount: input.amountMinor / 100, phone_number: "0" + input.phone.slice(3), channel_id: config.channelId, provider: "m-pesa", external_reference: input.reference })
+    await request("/payments", config, transport, { amount: input.amountMinor / 100, phone_number: "0" + input.phone.slice(3), channel_id: config.channelId, provider: "m-pesa", external_reference: input.reference, ...(input.callbackUrl ? {callback_url:input.callbackUrl} : {}) })
   );
   if (!result.success) throw new PayheroDiagnosticError("INITIATION_RESPONSE_SCHEMA_MISMATCH");
   return { reference: result.data.reference, checkoutId: result.data.CheckoutRequestID };

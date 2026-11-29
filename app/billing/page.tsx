@@ -66,6 +66,6 @@ export default function LiveBilling() {
         {!data.grants.length&&<p>No real billing records yet.</p>}
       </section>
     </>}
-    <p><a href="/payhero-test">PayHero diagnostics</a> · <a href="/portal">Customer portal</a></p>
+    <p><a href="/payhero-pilot">Automatic M-Pesa owner pilot</a> · <a href="/payhero-test">PayHero diagnostics</a> · <a href="/portal">Customer portal</a></p>
   </main>;
 }
