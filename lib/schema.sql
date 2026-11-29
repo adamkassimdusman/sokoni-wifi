@@ -32,3 +32,5 @@ CREATE TABLE IF NOT EXISTS live_router_state(id int PRIMARY KEY CHECK(id=1), see
 ALTER TABLE live_access DROP CONSTRAINT IF EXISTS live_access_source_check;
 ALTER TABLE live_access ADD CONSTRAINT live_access_source_check CHECK(source IN ('manual_verified','hardware_test','payhero_verified'));
 CREATE TABLE IF NOT EXISTS payhero_live_pilot(id text PRIMARY KEY, slot int UNIQUE NOT NULL CHECK(slot=1), mac text NOT NULL, phone text NOT NULL, package_id text NOT NULL REFERENCES packages(id), package_name text NOT NULL, amount_minor int NOT NULL CHECK(amount_minor>0), minutes int NOT NULL CHECK(minutes>0), download int NOT NULL, upload int NOT NULL, callback_hash text NOT NULL, status text NOT NULL CHECK(status IN ('initiating','pending','unknown','failed','paid','review')), provider_reference text UNIQUE, checkout_id text UNIQUE, callback_checkout text, callback_receipt text, diagnostic text, receipt text UNIQUE, grant_id text UNIQUE REFERENCES live_access(id), created_at timestamptz NOT NULL DEFAULT now(), last_checked timestamptz);
+
+ALTER TABLE live_access ADD COLUMN IF NOT EXISTS first_seen timestamptz;
