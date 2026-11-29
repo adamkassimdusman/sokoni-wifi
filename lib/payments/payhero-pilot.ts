@@ -9,7 +9,7 @@ const publicColumns="id,mac,package_id,package_name,amount_minor,minutes,status,
 export async function pilotStatus() {
   const [order]=await rows("SELECT "+publicColumns+" FROM payhero_live_pilot WHERE slot=1");
   const [router]=await rows("SELECT seen_at FROM live_router_state WHERE id=1");
-  const [tested]=await rows("SELECT id FROM live_access WHERE source='hardware_test' AND last_seen IS NOT NULL AND expires_at<=now() AND revoked_at IS NULL LIMIT 1");
+  const [tested]=await rows("SELECT id FROM live_access WHERE source='hardware_test' AND COALESCE(first_seen,last_seen) IS NOT NULL AND expires_at<=now() AND revoked_at IS NULL LIMIT 1");
   const packages=await rows("SELECT id,name,minutes,price_minor FROM packages WHERE active=true AND price_minor>0 AND price_minor%100=0 AND minutes<=44640 ORDER BY price_minor");
   return {order:order||null,configured:liveTokenReady(),enabled:pilotEnabled(),routerOnline:!!router&&Date.now()-new Date(router.seen_at).getTime()<90000,hardwareTestRecorded:!!tested,packages};
 }
@@ -20,8 +20,7 @@ export async function startPilot(input:{mac:string;phone:string;packageId:string
   const config=payheroConfig();
   const origin=process.env.APP_ORIGIN;
   if (!origin||!/^https:\/\/[a-z0-9.-]+$/.test(origin)) throw Error("Production callback origin is unavailable");
-  const connection=await checkPayhero(config);
-  const wallet=await payheroWallet(config);
+  const [connection,wallet]=await Promise.all([checkPayhero(config),payheroWallet(config)]);
   if (!connection.channelMatched||wallet.balance<=0) throw Error("Payment channel or service wallet unavailable");
   const id="SW-"+randomBytes(16).toString("hex");
   const secret=randomBytes(32).toString("hex");
@@ -29,7 +28,7 @@ export async function startPilot(input:{mac:string;phone:string;packageId:string
     await d.query("SELECT id FROM settings WHERE id=1 FOR UPDATE");
     const [router]=(await d.query("SELECT seen_at FROM live_router_state WHERE id=1")).rows;
     if (!router||Date.now()-new Date(router.seen_at).getTime()>=90000) throw Error("Router not reporting");
-    const [test]=(await d.query("SELECT id FROM live_access WHERE source='hardware_test' AND last_seen IS NOT NULL AND expires_at<=now() AND revoked_at IS NULL LIMIT 1")).rows;
+    const [test]=(await d.query("SELECT id FROM live_access WHERE source='hardware_test' AND COALESCE(first_seen,last_seen) IS NOT NULL AND expires_at<=now() AND revoked_at IS NULL LIMIT 1")).rows;
     if (!test) throw Error("Complete a real two-minute hardware test first");
     if ((await d.query("SELECT id FROM payhero_live_pilot WHERE slot=1")).rows.length) throw Error("A pilot payment already exists; do not retry");
     if ((await d.query("SELECT id FROM live_access WHERE mac=$1 AND revoked_at IS NULL AND expires_at>now()",[input.mac])).rows.length) throw Error("Device has existing access");
@@ -46,7 +45,7 @@ export async function startPilot(input:{mac:string;phone:string;packageId:string
     await rows("UPDATE payhero_live_pilot SET status='unknown',diagnostic=$2 WHERE id=$1 AND status='initiating'",[id,payheroDiagnostic(error)]);
     return {status:"unknown"};
   }
-  return {status:await reconcilePilot(id)};
+  return {status:"pending"};
 }
 export function matchingCallback(body:unknown,order:{id:string;phone:string;amount_minor:number}) {
   if (!body||typeof body!=="object") return null;
