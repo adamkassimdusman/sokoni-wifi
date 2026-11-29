@@ -85,7 +85,7 @@ export async function issueLiveAccess(input:{mac:string;packageId:string;receipt
     if (receipt && (await d.query("SELECT receipt FROM orders WHERE receipt=$1 UNION ALL SELECT receipt FROM payhero_owner_test WHERE receipt=$1",[receipt])).rows.length) throw Error("Receipt already recorded");
     const id=randomBytes(8).toString("hex");
     const minutes=input.test?2:pkg.minutes;
-    await d.query("INSERT INTO live_access(id,mac,package_id,package_name,amount_minor,receipt,source,minutes,download,upload,expires_at,actor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+($8*interval '1 minute'),$11)",[id,input.mac,pkg.id,pkg.name,input.test?0:pkg.price_minor,receipt,input.test?"hardware_test":"manual_verified",minutes,pkg.download,pkg.upload,actor]);
+    await d.query("INSERT INTO live_access(id,mac,package_id,package_name,amount_minor,receipt,source,minutes,download,upload,expires_at,actor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()+make_interval(mins => $8::integer),$11)",[id,input.mac,pkg.id,pkg.name,input.test?0:pkg.price_minor,receipt,input.test?"hardware_test":"manual_verified",minutes,pkg.download,pkg.upload,actor]);
     await audit(d,actor,"live_access.created",{id,source:input.test?"hardware_test":"manual_verified"});
     return id;
   });
