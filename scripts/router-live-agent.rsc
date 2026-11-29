@@ -25,12 +25,12 @@
       :set ids ($ids . [:pick $n 8 24]);
     }
   }
-  :local total [/ip hotspot active print count-only where server="cw-hotspot"];
-  :local trials [/ip hotspot active print count-only where server="cw-hotspot" and user~"^T-"];
+  :local total [:len [/ip hotspot active find where server="cw-hotspot"]];
+  :local trials [:len [/ip hotspot active find where server="cw-hotspot" and user~"^T-"]];
   :local started [/system resource get uptime];
   :local result [/tool fetch url="https://sokoni-wifi.vercel.app/api/router/live" http-method=post http-data=("POLL|" . $total . "|" . $trials . "|" . $ids) http-header-field=("Authorization: Bearer " . $token) check-certificate=yes output=user as-value];
   :local payload ($result->"data");
-  :if ($payload="NO_JOB") do={ :return; }
+  :if ($payload="NO_JOB") do={ :return 0; }
   :if ([:pick $payload 0 7]="REVOKE|") do={
     :local id [:pick $payload 7 [:len $payload]];
     :if (([:len $id]!=16)||($id~"[^a-f0-9]")) do={:error "Invalid revoke";}
@@ -38,7 +38,7 @@
     /ip hotspot active remove [find where user=$n];
     /ip hotspot user remove [find where name=$n and comment="Sokoni managed live"];
     /ip hotspot user profile remove [find where name=$n];
-    :return;
+    :return 0;
   }
   :local fields [:toarray ""];
   :local start 0;
@@ -60,14 +60,14 @@
   :if (!($seconds~"^[0-9]+\$") || !($up~"^[0-9]+\$") || !($down~"^[0-9]+\$")) do={:error "Invalid duration or speed";}
   :if (([:tonum $seconds]<1)||([:tonum $seconds]>2678400)||([:tonum $up]<1)||([:tonum $up]>1000)||([:tonum $down]<1)||([:tonum $down]>1000)) do={:error "Invalid limits";}
   :local hosts [/ip hotspot host find where server="cw-hotspot" and mac-address=$mac];
-  :if ([:len $hosts]!=1) do={:return;}
+  :if ([:len $hosts]!=1) do={:return 0;}
   :local ip [:tostr [/ip hotspot host get ($hosts->0) address]];
-  :if (!($ip~"^10[.]20[.]30[.][0-9]+\$") || ($ip="10.20.30.1")) do={:return;}
-  :if ([:len [/ip hotspot active find where server="cw-hotspot" and mac-address=$mac]]>0) do={:return;}
+  :if (!($ip~"^10[.]20[.]30[.][0-9]+\$") || ($ip="10.20.30.1")) do={:return 0;}
+  :if ([:len [/ip hotspot active find where server="cw-hotspot" and mac-address=$mac]]>0) do={:return 0;}
   :local n ("sw-live-" . $id);
-  :if ([:len [/ip hotspot user find where name=$n]]>0) do={:return;}
+  :if ([:len [/ip hotspot user find where name=$n]]>0) do={:return 0;}
   :local duration ([:totime ($seconds . "s")] - ([/system resource get uptime]-$started));
-  :if ($duration<1s) do={:return;}
+  :if ($duration<1s) do={:return 0;}
   :do {
     /ip hotspot user profile add name=$n shared-users=1 add-mac-cookie=no session-timeout=$duration rate-limit=($up . "M/" . $down . "M");
     /ip hotspot user add name=$n password=$pass profile=$n server=cw-hotspot mac-address=$mac limit-uptime=$duration comment="Sokoni managed live";
