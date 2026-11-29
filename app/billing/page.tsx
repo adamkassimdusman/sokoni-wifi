@@ -13,7 +13,7 @@ export default function LiveBilling() {
   const [notice,setNotice]=useState("");
   const refresh=async()=>{
     const res=await fetch("/api/admin/live-billing",{cache:"no-store"});
-    if(!res.ok)throw Error(res.status===401?"Sign in as administrator first.":"Live billing data unavailable.");
+    if(!res.ok){if(res.status===401){setData(null);throw Error("Administrator session expired. Sign in using the Dashboard link, then return here.");}throw Error("Live billing data unavailable.");}
     const d=await res.json();
     setData(d);
     setPackageId(p=>p||d.packages[0]?.id||"");
@@ -29,6 +29,7 @@ export default function LiveBilling() {
       await refresh();setConfirm(false);setReceipt("");
     }catch(e){setNotice(e instanceof Error?e.message:"Request failed");}finally{setBusy(false);}
   }
+  const stamp=(v:any)=>v?new Date(v).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"}):"Never";
   const p=data?.packages?.find((p:any)=>p.id===packageId);
   const blocked=busy?"Submitting request…":!data?.configured?"Router pairing is missing.":!data?.router?.online?"Router is not reporting. Run the MikroTik agent and refresh.":!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac.trim())?"Enter a valid device MAC address.":!p?"Select an available package.":!confirm?"Tick the device confirmation checkbox.":!test&&!data.manualEnabled?"Paid access is not enabled.":"";
   return <main style={{maxWidth:1050,margin:"32px auto",padding:20}}>
@@ -63,9 +64,9 @@ export default function LiveBilling() {
         <p><ShieldCheck size={16}/> Expiry starts when access is issued. Pending is not active. Do not accept payments until the router is verified.</p>
       </section>
       <section className="panel padded">
-        <h2>Actual access ledger</h2>
-        <div className="table-wrap"><table><thead><tr><th>Device / package</th><th>Payment</th><th>Access status</th><th>Expires (EAT)</th><th>Action</th></tr></thead><tbody>
-          {data.grants.map((g:any)=><tr key={g.id}><td>{g.mac}<small>{g.package_name}</small></td><td>KSh {g.amount_minor/100}<small>{g.receipt||"Hardware test"}</small></td><td>{g.status}</td><td>{new Date(g.expires_at).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"})}</td><td>{["active","pending"].includes(g.status)&&<button disabled={busy} onClick={()=>act({action:"revoke",id:g.id})}>Revoke</button>}</td></tr>)}
+        <h2>Actual access ledger</h2><p>Delivery diagnostics distinguish a queued record from a command offered to MikroTik and actual router acknowledgement. Offered does not mean activated.</p>
+        <div className="table-wrap"><table><thead><tr><th>Device / package</th><th>Payment</th><th>Access status</th><th>Router delivery (EAT)</th><th>Expires (EAT)</th><th>Action</th></tr></thead><tbody>
+          {data.grants.map((g:any)=><tr key={g.id}><td>{g.mac}<small>{g.package_name}</small></td><td>KSh {g.amount_minor/100}<small>{g.receipt||"Hardware test"}</small></td><td>{g.status}</td><td><strong>{g.first_seen?"Router confirmed":g.last_offer?"Offered, not confirmed":"Not offered"}</strong><small>Last offer: {stamp(g.last_offer)}</small><small>First confirmation: {stamp(g.first_seen)}</small></td><td>{new Date(g.expires_at).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"})}</td><td>{["active","pending"].includes(g.status)&&<button disabled={busy} onClick={()=>act({action:"revoke",id:g.id})}>Revoke</button>}</td></tr>)}
         </tbody></table></div>
         {!data.grants.length&&<p>No real billing records yet.</p>}
       </section>
