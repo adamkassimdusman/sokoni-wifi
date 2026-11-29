@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { rows, tx } from "./db";
-import { audit, hash, phone } from "./service";
-import { liveTokenReady, validMac } from "./live-billing";
-import { checkPayhero, initiatePayhero, payheroConfig, payheroDiagnostic, payheroWallet, verifyPayhero } from "./payments/payhero";
+import { rows, tx } from "../db";
+import { audit, hash, phone } from "../service";
+import { liveTokenReady, validMac } from "../live-billing";
+import { checkPayhero, initiatePayhero, payheroConfig, payheroDiagnostic, payheroWallet, verifyPayhero } from "./payhero";
 
 export const pilotEnabled=()=>process.env.VERCEL_ENV==="production" && process.env.PAYHERO_PILOT_ENABLED==="1" && liveTokenReady();
 const publicColumns="id,mac,package_id,package_name,amount_minor,minutes,status,receipt,grant_id,diagnostic,created_at,last_checked,provider_reference IS NOT NULL AS provider_reference_recorded,callback_receipt IS NOT NULL AS callback_recorded";
