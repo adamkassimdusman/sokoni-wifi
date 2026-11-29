@@ -5,13 +5,12 @@
   :if (([:len $token] != 64) || ($token ~ "[^0-9a-f]")) do={ :error "Invalid live token"; }
   :global sokoniLiveBoot;
   :if ($sokoniLiveBoot != "ready") do={
-    /ip hotspot active remove [find where user~"^sw-live-[a-f0-9]+$"];
-    /ip hotspot user remove [find where name~"^sw-live-[a-f0-9]+$" and comment="Sokoni managed live"];
-    /ip hotspot user profile remove [find where name~"^sw-live-[a-f0-9]+$"];
+    /ip hotspot active remove [find where user~"^sw-live-[a-f0-9]+\$"];
+    /ip hotspot user remove [find where name~"^sw-live-[a-f0-9]+\$" and comment="Sokoni managed live"];
+    /ip hotspot user profile remove [find where name~"^sw-live-[a-f0-9]+\$"];
     :set sokoniLiveBoot "ready";
   }
-  # Remove our unused credentials even when the cloud is offline.
-  :foreach u in=[/ip hotspot user find where name~"^sw-live-[a-f0-9]+$" and comment="Sokoni managed live"] do={
+  :foreach u in=[/ip hotspot user find where name~"^sw-live-[a-f0-9]+\$" and comment="Sokoni managed live"] do={
     :local n [/ip hotspot user get $u name];
     :if ([:len [/ip hotspot active find where user=$n]]=0) do={
       /ip hotspot user remove $u;
@@ -19,7 +18,7 @@
     }
   }
   :local ids "";
-  :foreach a in=[/ip hotspot active find where server="cw-hotspot" and user~"^sw-live-[a-f0-9]+$"] do={
+  :foreach a in=[/ip hotspot active find where server="cw-hotspot" and user~"^sw-live-[a-f0-9]+\$"] do={
     :local n [/ip hotspot active get $a user];
     :if ([:len $n]=24) do={
       :if ([:len $ids]>0) do={:set ids ($ids . ",");}
@@ -57,13 +56,13 @@
   :local up ($fields->5);
   :local down ($fields->6);
   :if (($fields->0)!="GRANT" || ([:len $id]!=16) || ($id~"[^a-f0-9]") || ([:len $pass]!=48) || ($pass~"[^a-f0-9]")) do={:error "Invalid grant fields";}
-  :if (!($mac~"^[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]$")) do={:error "Invalid device";}
-  :if (!($seconds~"^[0-9]+$") || !($up~"^[0-9]+$") || !($down~"^[0-9]+$")) do={:error "Invalid duration or speed";}
+  :if (!($mac~"^[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]\$")) do={:error "Invalid device";}
+  :if (!($seconds~"^[0-9]+\$") || !($up~"^[0-9]+\$") || !($down~"^[0-9]+\$")) do={:error "Invalid duration or speed";}
   :if (([:tonum $seconds]<1)||([:tonum $seconds]>2678400)||([:tonum $up]<1)||([:tonum $up]>1000)||([:tonum $down]<1)||([:tonum $down]>1000)) do={:error "Invalid limits";}
   :local hosts [/ip hotspot host find where server="cw-hotspot" and mac-address=$mac];
   :if ([:len $hosts]!=1) do={:return;}
   :local ip [:tostr [/ip hotspot host get ($hosts->0) address]];
-  :if (!($ip~"^10[.]20[.]30[.][0-9]+$") || ($ip="10.20.30.1")) do={:return;}
+  :if (!($ip~"^10[.]20[.]30[.][0-9]+\$") || ($ip="10.20.30.1")) do={:return;}
   :if ([:len [/ip hotspot active find where server="cw-hotspot" and mac-address=$mac]]>0) do={:return;}
   :local n ("sw-live-" . $id);
   :if ([:len [/ip hotspot user find where name=$n]]>0) do={:return;}
