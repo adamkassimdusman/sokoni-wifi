@@ -38,7 +38,8 @@ export default function LiveBilling() {
     {!data ? <p>Loading live records…</p>:<>
       <section className="panel padded">
         <h2><Router size={20}/> Router connection</h2>
-        <p>Agent credentials: {data.configured?"Configured":"New token required"}</p>
+        <p>Agent credentials: {data.configured?"Configured":"Pair your router"}</p>
+        <p><a href="/router-setup">Generate private router installer</a></p>
         <p>Router: {data.router?.online?"Reporting":"Not reporting"}</p>
         <p>Last report: {data.router?.seen_at?new Date(data.router.seen_at).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"}):"None"}</p>
         <p>Active connections: {data.router?.online?data.router.active_count:"Unavailable"} · Native trials: {data.router?.online?data.router.trial_count:"Unavailable"}</p>
@@ -46,7 +47,7 @@ export default function LiveBilling() {
       </section>
       <section className="panel padded">
         <h2><Wallet size={20}/> Issue access</h2>
-        <p>Online PayHero checkout remains disabled. Manual paid access is {data.manualEnabled?"enabled":"locked until real hardware testing passes"}.</p>
+        <p><a href="/payhero-pilot">Automatic M-Pesa collection — owner pilot</a>. Public checkout remains locked pending hardware and payment verification. Manual paid access is {data.manualEnabled?"enabled":"locked until real hardware testing passes"}.</p>
         <form onSubmit={e=>{e.preventDefault();if(confirm&&!busy)void act({action:"issue",mac,packageId,receipt,test,confirmed:true});}}>
           <label>Device MAC from MikroTik host list<input value={mac} onChange={e=>{setMac(e.target.value);setConfirm(false)}} placeholder="02:00:00:00:00:01" required maxLength={17}/></label>
           <label>Package<select value={packageId} onChange={e=>{setPackageId(e.target.value);setConfirm(false)}}>{data.packages.map((p:any)=><option key={p.id} value={p.id}>{p.name} — KSh {p.price_minor/100} — {p.minutes} min</option>)}</select></label>

@@ -1,12 +1,33 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { rows, tx } from "./db";
 import { audit } from "./service";
 import { routerAuthorized } from "./router-test";
 
 export const productionBilling = () => Boolean(process.env.VERCEL) || process.env.NODE_ENV === "production";
-export const liveTokenReady = () => /^[a-f0-9]{64}$/.test(process.env.ROUTER_LIVE_TOKEN || "") && process.env.ROUTER_LIVE_TOKEN !== process.env.ROUTER_AGENT_TOKEN;
-export const liveRouterAuthorized = (header: string|null) => liveTokenReady() && routerAuthorized(header, process.env.ROUTER_LIVE_TOKEN);
-export const manualBillingEnabled = () => liveTokenReady() && process.env.LIVE_MANUAL_BILLING_ENABLED === "1";
+const envTokenReady = () => /^[a-f0-9]{64}$/.test(process.env.ROUTER_LIVE_TOKEN || "") && process.env.ROUTER_LIVE_TOKEN !== process.env.ROUTER_AGENT_TOKEN;
+export async function liveTokenReady() {
+  if(envTokenReady())return true;
+  return (await rows("SELECT id FROM live_router_pairing WHERE id=1")).length===1;
+}
+export async function liveRouterAuthorized(header:string|null) {
+  if(envTokenReady())return routerAuthorized(header,process.env.ROUTER_LIVE_TOKEN);
+  if(!header||!/^Bearer [a-f0-9]{64}$/.test(header))return false;
+  const [pair]=await rows("SELECT token_hash FROM live_router_pairing WHERE id=1");
+  if(!pair||!/^[a-f0-9]{64}$/.test(pair.token_hash))return false;
+  return timingSafeEqual(Buffer.from(pair.token_hash,"hex"),createHash("sha256").update(header.slice(7)).digest());
+}
+export const manualBillingEnabled = async () => process.env.LIVE_MANUAL_BILLING_ENABLED === "1" && await liveTokenReady();
+export async function pairRouter(tokenHash:string,actor:string) {
+  if(!/^[a-f0-9]{64}$/.test(tokenHash)||envTokenReady())throw Error("Existing environment credential or invalid hash");
+  await tx(async d=>{
+    await d.query("SELECT id FROM settings WHERE id=1 FOR UPDATE");
+    if((await d.query("SELECT id FROM live_access WHERE expires_at>now() AND revoked_at IS NULL LIMIT 1")).rows.length)throw Error("Existing active grants; do not rotate now");
+    if((await d.query("SELECT id FROM payhero_live_pilot WHERE status IN ('initiating','pending','unknown','review') LIMIT 1")).rows.length)throw Error("Unresolved payment; do not rotate now");
+    await d.query("INSERT INTO live_router_pairing(id,token_hash) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET token_hash=$1,paired_at=now()",[tokenHash]);
+    await d.query("DELETE FROM live_router_state WHERE id=1");
+    await audit(d,actor,"router.paired");
+  });
+}
 const idPattern = /^[0-9a-f]{16}$/;
 export function validMac(value: unknown): value is string {
   return typeof value === "string" && /^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(value) && value !== "00:00:00:00:00:00" && (parseInt(value.slice(0,2),16)&1)===0;
@@ -29,7 +50,7 @@ export async function getLiveStatus() {
   const [router] = await rows("SELECT * FROM live_router_state WHERE id=1");
   const online = !!router && Date.now()-new Date(router.seen_at).getTime()<90000;
   const grants = await rows("SELECT *, CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN expires_at<=now() THEN 'expired' WHEN last_seen>now()-interval '90 seconds' THEN 'active' ELSE 'pending' END AS status FROM live_access ORDER BY created_at DESC LIMIT 500");
-  return {router:router ? {...router,online} : null, grants, configured:liveTokenReady(), manualEnabled:manualBillingEnabled()};
+  return {router:router ? {...router,online} : null, grants, configured:await liveTokenReady(), manualEnabled:await manualBillingEnabled()};
 }
 export async function pollLiveRouter(raw: string) {
   const report = parseRouterReport(raw);
@@ -50,8 +71,8 @@ export async function pollLiveRouter(raw: string) {
   });
 }
 export async function issueLiveAccess(input:{mac:string;packageId:string;receipt?:string;test:boolean;confirmed:boolean},actor:string) {
-  if (!liveTokenReady() || !validMac(input.mac) || !input.confirmed) throw Error("Confirm a valid device and configure the new live router token");
-  if (!input.test && !manualBillingEnabled()) throw Error("Manual paid activation is disabled until hardware testing passes");
+  if (!(await liveTokenReady()) || !validMac(input.mac) || !input.confirmed) throw Error("Confirm a valid device and configure the new live router token");
+  if (!input.test && !(await manualBillingEnabled())) throw Error("Manual paid activation is disabled until hardware testing passes");
   if (!input.test && (!input.receipt || !/^[A-Z0-9]{8,20}$/.test(input.receipt))) throw Error("Enter the independently verified M-Pesa receipt");
   return tx(async d=>{
     await d.query("SELECT id FROM settings WHERE id=1 FOR UPDATE");
