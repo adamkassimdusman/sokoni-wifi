@@ -98,7 +98,7 @@ export async function reconcilePilot(id:string) {
     const busy=(await d.query("SELECT id FROM live_access WHERE mac=$1 AND revoked_at IS NULL AND expires_at>now()",[locked.mac])).rows.length;
     if(duplicate||busy){await d.query("UPDATE payhero_live_pilot SET status='review',diagnostic=$2,last_checked=now() WHERE id=$1",[id,duplicate?"DUPLICATE_RECEIPT":"DEVICE_ALREADY_HAS_ACCESS"]);return "review";}
     const grant=randomBytes(8).toString("hex");
-    await d.query("INSERT INTO live_access(id,mac,package_id,package_name,amount_minor,receipt,source,minutes,download,upload,expires_at,actor) VALUES($1,$2,$3,$4,$5,$6,'payhero_verified',$7,$8,$9,now()+($7*interval '1 minute'),'payhero')",[grant,locked.mac,locked.package_id,locked.package_name,locked.amount_minor,verified.receipt,locked.minutes,locked.download,locked.upload]);
+    await d.query("INSERT INTO live_access(id,mac,package_id,package_name,amount_minor,receipt,source,minutes,download,upload,expires_at,actor) VALUES($1,$2,$3,$4,$5,$6,'payhero_verified',$7,$8,$9,now()+make_interval(mins => $7::integer),'payhero')",[grant,locked.mac,locked.package_id,locked.package_name,locked.amount_minor,verified.receipt,locked.minutes,locked.download,locked.upload]);
     await d.query("UPDATE payhero_live_pilot SET status='paid',receipt=$2,grant_id=$3,diagnostic=NULL,last_checked=now() WHERE id=$1",[id,verified.receipt,grant]);
     await audit(d,"payhero","payhero.pilot_verified",{id,grant});
     return "paid";
