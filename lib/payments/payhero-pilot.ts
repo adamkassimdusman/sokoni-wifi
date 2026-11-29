@@ -4,17 +4,17 @@ import { audit, hash, phone } from "../service";
 import { liveTokenReady, validMac } from "../live-billing";
 import { checkPayhero, initiatePayhero, payheroConfig, payheroDiagnostic, payheroWallet, verifyPayhero } from "./payhero";
 
-export const pilotEnabled=()=>process.env.VERCEL_ENV==="production" && process.env.PAYHERO_PILOT_ENABLED==="1" && liveTokenReady();
+export const pilotEnabled=async()=>process.env.VERCEL_ENV==="production" && process.env.PAYHERO_PILOT_ENABLED==="1" && await liveTokenReady();
 const publicColumns="id,mac,package_id,package_name,amount_minor,minutes,status,receipt,grant_id,diagnostic,created_at,last_checked,provider_reference IS NOT NULL AS provider_reference_recorded,callback_receipt IS NOT NULL AS callback_recorded";
 export async function pilotStatus() {
   const [order]=await rows("SELECT "+publicColumns+" FROM payhero_live_pilot WHERE slot=1");
   const [router]=await rows("SELECT seen_at FROM live_router_state WHERE id=1");
   const [tested]=await rows("SELECT id FROM live_access WHERE source='hardware_test' AND COALESCE(first_seen,last_seen) IS NOT NULL AND expires_at<=now() AND revoked_at IS NULL LIMIT 1");
   const packages=await rows("SELECT id,name,minutes,price_minor FROM packages WHERE active=true AND price_minor>0 AND price_minor%100=0 AND minutes<=44640 ORDER BY price_minor");
-  return {order:order||null,configured:liveTokenReady(),enabled:pilotEnabled(),routerOnline:!!router&&Date.now()-new Date(router.seen_at).getTime()<90000,hardwareTestRecorded:!!tested,packages};
+  return {order:order||null,configured:await liveTokenReady(),enabled:await pilotEnabled(),routerOnline:!!router&&Date.now()-new Date(router.seen_at).getTime()<90000,hardwareTestRecorded:!!tested,packages};
 }
 export async function startPilot(input:{mac:string;phone:string;packageId:string;confirmed:boolean;reconciliation:string},actor:string) {
-  if (!pilotEnabled()) throw Error("Pilot collection is disabled");
+  if (!(await pilotEnabled())) throw Error("Pilot collection is disabled");
   if (!input.confirmed||!validMac(input.mac)||input.reconciliation.trim().length<20||input.reconciliation.length>300) throw Error("Confirm device, price and resolution of both previous tests");
   const payer=phone(input.phone);
   const config=payheroConfig();
