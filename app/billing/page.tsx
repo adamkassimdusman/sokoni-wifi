@@ -34,7 +34,7 @@ export default function LiveBilling() {
   const blocked=busy?"Submitting request…":!data?.configured?"Router pairing is missing.":!data?.router?.online?"Router is not reporting. Run the MikroTik agent and refresh.":!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac.trim())?"Enter a valid device MAC address.":!p?"Select an available package.":!confirm?"Tick the device confirmation checkbox.":!test&&!data.manualEnabled?"Paid access is not enabled.":"";
   return <main style={{maxWidth:1050,margin:"32px auto",padding:20}}>
     <a href="/">← Dashboard</a>
-    <h1>Production billing</h1>
+    <h1>Production billing</h1><p><a href="/checkout-pilot">Customer checkout pilot — real payment and router activation</a></p>
     <p>Actual MikroTik access records, independently checked payments, and fixed expiry. No simulated authorizations.</p>
     <p role="status">{notice}</p>
     {!data ? <p>Loading live records…</p>:<>
