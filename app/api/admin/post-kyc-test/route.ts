@@ -62,13 +62,21 @@ export async function POST(req:Request){
    return reply({status:"verified"});
   });
  }
- if(!["start","retry"].includes(b.action)||!enabled()||b.confirmed!==true||typeof b.phone!=="string"||typeof b.reconciliation!=="string"||b.reconciliation.trim().length<20||b.reconciliation.length>500)return reply({error:"Confirm the previous payment outcomes and authorize one KSh 10 test."},400);
+ if(!["start","retry","alternate"].includes(b.action)||!enabled()||b.confirmed!==true||typeof b.phone!=="string"||typeof b.reconciliation!=="string"||b.reconciliation.trim().length<20||b.reconciliation.length>500)return reply({error:"Confirm the previous payment outcomes and authorize one KSh 10 test."},400);
  let payer:string;try{payer=phone(b.phone);}catch{return reply({error:"Enter a valid Kenyan M-Pesa number"},400);}
  const origin=process.env.APP_ORIGIN;if(!origin||!/^https:\/\/[a-z0-9.-]+$/.test(origin))return reply({error:"Callback origin unavailable"},503);
  const config=payheroConfig();
  const [connection,wallet]=await Promise.all([checkPayhero(config),payheroWallet(config)]);
  if(!connection.channelMatched||wallet.balance<=0)return reply({error:"Payment channel or service wallet unavailable"},409);
- const retry=b.action==="retry";
+ const retry=b.action==="retry",alternate=b.action==="alternate";
+ const slot=alternate?3:retry?2:1;
+ if(alternate){
+  const previous=await rows("SELECT * FROM payhero_post_kyc_test ORDER BY slot");
+  if(previous.length!==2||previous[1].id!==b.previousReference||previous.some(p=>p.status!=="failed"||p.callback_receipt||p.receipt||!p.provider_reference||!p.checkout_id))return reply({error:"Both previous tests must be confirmed failed. Verify latest payment first."},409);
+  if(previous.some(p=>p.phone===payer))return reply({error:"Use a different registered M-Pesa number on another handset for this diagnostic."},400);
+  const checks=await Promise.all(previous.map(p=>verifyPayhero({reference:p.provider_reference,checkoutId:p.checkout_id},config)));
+  if(checks.some(v=>v.status!=="failed"))return reply({error:"Previous payment outcome changed. Reconcile before another test."},409);
+ }
  if(retry){
   const [prior]=await rows("SELECT * FROM payhero_post_kyc_test WHERE slot=1");
   if(!prior||prior.id!==b.previousReference||prior.status!=="failed"||prior.callback_receipt||prior.receipt||!prior.provider_reference||!prior.checkout_id)return reply({error:"Previous payment is not confirmed failed. Do not retry."},409);
@@ -79,9 +87,10 @@ export async function POST(req:Request){
  const inserted=await tx(async d=>{
   await d.query("SELECT id FROM settings WHERE id=1 FOR UPDATE");
   const existing=(await d.query("SELECT * FROM payhero_post_kyc_test ORDER BY slot FOR UPDATE")).rows;
-  if(retry){const prior=existing[0];if(existing.length!==1||prior.id!==b.previousReference||prior.status!=="failed"||prior.callback_receipt||prior.receipt)return false;}
+  if(alternate){if(existing.length!==2||existing[1].id!==b.previousReference||existing.some(p=>p.status!=="failed"||p.callback_receipt||p.receipt||p.phone===payer))return false;}
+  else if(retry){const prior=existing[0];if(existing.length!==1||prior.id!==b.previousReference||prior.status!=="failed"||prior.callback_receipt||prior.receipt)return false;}
   else if(existing.length)return false;
-  const r=await d.query("INSERT INTO payhero_post_kyc_test(slot,id,phone,amount_minor,callback_hash,status) VALUES($4,$1,$2,1000,$3,'initiating') ON CONFLICT(slot) DO NOTHING RETURNING slot",[id,payer,hash(key),retry?2:1]);
+  const r=await d.query("INSERT INTO payhero_post_kyc_test(slot,id,phone,amount_minor,callback_hash,status) VALUES($4,$1,$2,1000,$3,'initiating') ON CONFLICT(slot) DO NOTHING RETURNING slot",[id,payer,hash(key),slot]);
   if(r.rows.length)await audit(d,owner.email,"payhero.post_kyc_authorized",{id,prior_payment_reconciliation:b.reconciliation.trim()});
   return !!r.rows.length;
  });
