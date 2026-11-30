@@ -16,12 +16,22 @@ export async function GET(){
  }catch{return reply({error:"Payment test unavailable"},503);}
 }
 export async function POST(req:Request){
+ const form=req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")===true;
+ const reply=(b:{error?:string;status?:string},s=200)=>{
+  console.info("post-kyc-submit-result",s,b.status||"blocked");
+  if(!form)return Response.json(b,{status:s,headers:{"Cache-Control":"no-store"}});
+  const message=b.error||("Payment status: "+(b.status||"unknown"));
+  const escaped=message.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment test result</title></head><body style="font:16px system-ui;color:#182d2b;background:#f6f8f7;margin:0"><main style="max-width:620px;margin:40px auto;padding:24px"><h1>Payment test result</h1><p role="status">'+escaped+'</p><p>Check the existing record before sending any further payment. Do not reload this submission.</p><a href="/post-kyc-test">Return to payment test and check status</a></main></body></html>',{status:s,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+ };
+ console.info("post-kyc-submit-received",form?"form":"json");
  if(!process.env.APP_ORIGIN||req.headers.get("origin")!==process.env.APP_ORIGIN)return reply({error:"Origin rejected"},403);
  const owner=await admin();if(!owner)return reply({error:"Sign in required"},401);
  try{
  await rateLimit("post-kyc-test:"+owner.id,6);
- const raw=await req.text();if(raw.length>1500)return reply({error:"Invalid request"},400);
- const b=JSON.parse(raw);
+ const raw=await req.text();if(raw.length>(form?8000:1500))return reply({error:"Invalid request"},400);
+ const fields=new URLSearchParams(form?raw:"");
+ const b=form?{action:fields.get("action"),phone:fields.get("phone"),reconciliation:fields.get("reconciliation"),confirmed:fields.get("confirmed")==="yes"}:JSON.parse(raw);
  if(b.action==="verify"){
   const [o]=await rows("SELECT * FROM payhero_post_kyc_test WHERE slot=1");
   if(!o)return reply({error:"No test exists"},404);
