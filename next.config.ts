@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
-  outputFileTracingIncludes: { "/api/*": ["./lib/schema.sql"] },
+  outputFileTracingIncludes: { "/api/*": ["./lib/schema.sql"], "/post-kyc-test": ["./lib/schema.sql"] },
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   async headers() {
     return [
