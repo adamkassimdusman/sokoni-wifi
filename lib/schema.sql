@@ -41,3 +41,6 @@ CREATE TABLE IF NOT EXISTS payhero_post_kyc_test(slot int PRIMARY KEY CHECK(slot
 
 ALTER TABLE payhero_post_kyc_test DROP CONSTRAINT IF EXISTS payhero_post_kyc_test_slot_check;
 ALTER TABLE payhero_post_kyc_test ADD CONSTRAINT payhero_post_kyc_test_slot_check CHECK(slot>=1);
+
+CREATE TABLE IF NOT EXISTS payhero_checkout(id text PRIMARY KEY, mac text NOT NULL, phone text NOT NULL, package_id text NOT NULL REFERENCES packages(id), package_name text NOT NULL, amount_minor int NOT NULL CHECK(amount_minor>0), minutes int NOT NULL CHECK(minutes BETWEEN 1 AND 44640), download int NOT NULL CHECK(download BETWEEN 1 AND 1000), upload int NOT NULL CHECK(upload BETWEEN 1 AND 1000), callback_hash text NOT NULL, status text NOT NULL CHECK(status IN ('initiating','pending','unknown','failed','review','verified','paid')), provider_reference text UNIQUE, checkout_id text UNIQUE, callback_checkout text, callback_receipt text, receipt text UNIQUE, grant_id text UNIQUE REFERENCES live_access(id), diagnostic text, created_at timestamptz NOT NULL DEFAULT now(), last_checked timestamptz, verified_at timestamptz);
+CREATE INDEX IF NOT EXISTS payhero_checkout_status ON payhero_checkout(status,created_at);
