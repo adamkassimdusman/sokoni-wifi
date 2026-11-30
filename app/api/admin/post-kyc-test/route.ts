@@ -11,7 +11,7 @@ const enabled=()=>process.env.VERCEL_ENV==="production"&&process.env.PAYHERO_PIL
 export async function GET(){
  const owner=await admin();if(!owner)return reply({error:"Sign in required"},401);
  try{
- const [order]=await rows("SELECT id,status,amount_minor,receipt,diagnostic,created_at,last_checked,provider_reference IS NOT NULL AS provider_reference_recorded,callback_receipt IS NOT NULL AS callback_recorded FROM payhero_post_kyc_test WHERE slot=1");
+ const [order]=await rows("SELECT id,status,amount_minor,receipt,diagnostic,created_at,last_checked,provider_reference IS NOT NULL AS provider_reference_recorded,callback_receipt IS NOT NULL AS callback_recorded FROM payhero_post_kyc_test ORDER BY slot DESC LIMIT 1");
  return reply({enabled:enabled(),order:order||null});
  }catch{return reply({error:"Payment test unavailable"},503);}
 }
@@ -31,49 +31,57 @@ export async function POST(req:Request){
  await rateLimit("post-kyc-test:"+owner.id,6);
  const raw=await req.text();if(raw.length>(form?8000:1500))return reply({error:"Invalid request"},400);
  const fields=new URLSearchParams(form?raw:"");
- const b=form?{action:fields.get("action"),phone:fields.get("phone"),reconciliation:fields.get("reconciliation"),confirmed:fields.get("confirmed")==="yes"}:JSON.parse(raw);
+ const b=form?{action:fields.get("action"),phone:fields.get("phone"),reconciliation:fields.get("reconciliation"),previousReference:fields.get("previousReference"),confirmed:fields.get("confirmed")==="yes"}:JSON.parse(raw);
  if(b.action==="verify"){
-  const [o]=await rows("SELECT * FROM payhero_post_kyc_test WHERE slot=1");
+  const [o]=await rows("SELECT * FROM payhero_post_kyc_test ORDER BY slot DESC LIMIT 1");
   if(!o)return reply({error:"No test exists"},404);
-  if(["verified","failed"].includes(o.status))return reply({status:o.status});
+  if(o.status==="verified")return reply({status:o.status});
   if(!o.provider_reference||!o.checkout_id)return reply({error:"No provider reference. Reconcile in PayHero; do not retry."},409);
   let v:Awaited<ReturnType<typeof verifyPayhero>>;
   try{v=await verifyPayhero({reference:o.provider_reference,checkoutId:o.checkout_id},payheroConfig());}catch(e){
-   await rows("UPDATE payhero_post_kyc_test SET diagnostic=$1,last_checked=now() WHERE slot=1 AND status NOT IN ('verified','failed')",[payheroDiagnostic(e)]);
+   await rows("UPDATE payhero_post_kyc_test SET diagnostic=$1,last_checked=now() WHERE id=$2 AND status<>'verified'",[payheroDiagnostic(e),o.id]);
    return reply({error:"Provider verification unavailable; do not retry payment."},409);
   }
   return await tx(async d=>{
-   const [p]=(await d.query("SELECT * FROM payhero_post_kyc_test WHERE slot=1 FOR UPDATE")).rows;
-   if(["verified","failed"].includes(p.status))return reply({status:p.status});
+   const [p]=(await d.query("SELECT * FROM payhero_post_kyc_test WHERE id=$1 FOR UPDATE",[o.id])).rows;
+   if(p.status==="verified")return reply({status:p.status});
    if(v.status==="pending")return reply({status:p.status});
    if(v.status==="failed"){
     const status=p.callback_receipt?"review":"failed";
-    await d.query("UPDATE payhero_post_kyc_test SET status=$1,last_checked=now() WHERE slot=1",[status]);
+    await d.query("UPDATE payhero_post_kyc_test SET status=$1,last_checked=now() WHERE id=$2",[status,p.id]);
     return reply({status});
    }
    if(!("receipt" in v)||!v.receipt||p.callback_checkout!==p.checkout_id||p.callback_receipt!==v.receipt){
-    await d.query("UPDATE payhero_post_kyc_test SET status='review',diagnostic='CALLBACK_OR_RECEIPT_MISSING_OR_MISMATCHED',last_checked=now() WHERE slot=1");
+    await d.query("UPDATE payhero_post_kyc_test SET status='review',diagnostic='CALLBACK_OR_RECEIPT_MISSING_OR_MISMATCHED',last_checked=now() WHERE id=$1",[p.id]);
     return reply({status:"review"});
    }
    const duplicate=(await d.query("SELECT receipt FROM live_access WHERE receipt=$1 UNION ALL SELECT receipt FROM orders WHERE receipt=$1 UNION ALL SELECT receipt FROM payhero_owner_test WHERE receipt=$1 UNION ALL SELECT receipt FROM payhero_live_pilot WHERE receipt=$1",[v.receipt])).rows.length;
-   if(duplicate){await d.query("UPDATE payhero_post_kyc_test SET status='review',diagnostic='DUPLICATE_RECEIPT',last_checked=now() WHERE slot=1");return reply({status:"review"});}
-   await d.query("UPDATE payhero_post_kyc_test SET status='verified',receipt=$1,diagnostic=NULL,last_checked=now() WHERE slot=1",[v.receipt]);
+   if(duplicate){await d.query("UPDATE payhero_post_kyc_test SET status='review',diagnostic='DUPLICATE_RECEIPT',last_checked=now() WHERE id=$1",[p.id]);return reply({status:"review"});}
+   await d.query("UPDATE payhero_post_kyc_test SET status='verified',receipt=$1,diagnostic=NULL,last_checked=now() WHERE id=$2",[v.receipt,p.id]);
    await audit(d,owner.email,"payhero.post_kyc_verified",{id:p.id});
    return reply({status:"verified"});
   });
  }
- if(b.action!=="start"||!enabled()||b.confirmed!==true||typeof b.phone!=="string"||typeof b.reconciliation!=="string"||b.reconciliation.trim().length<20||b.reconciliation.length>500)return reply({error:"Confirm the previous payment outcomes and authorize one KSh 10 test."},400);
+ if(!["start","retry"].includes(b.action)||!enabled()||b.confirmed!==true||typeof b.phone!=="string"||typeof b.reconciliation!=="string"||b.reconciliation.trim().length<20||b.reconciliation.length>500)return reply({error:"Confirm the previous payment outcomes and authorize one KSh 10 test."},400);
  let payer:string;try{payer=phone(b.phone);}catch{return reply({error:"Enter a valid Kenyan M-Pesa number"},400);}
  const origin=process.env.APP_ORIGIN;if(!origin||!/^https:\/\/[a-z0-9.-]+$/.test(origin))return reply({error:"Callback origin unavailable"},503);
  const config=payheroConfig();
  const [connection,wallet]=await Promise.all([checkPayhero(config),payheroWallet(config)]);
  if(!connection.channelMatched||wallet.balance<=0)return reply({error:"Payment channel or service wallet unavailable"},409);
+ const retry=b.action==="retry";
+ if(retry){
+  const [prior]=await rows("SELECT * FROM payhero_post_kyc_test WHERE slot=1");
+  if(!prior||prior.id!==b.previousReference||prior.status!=="failed"||prior.callback_receipt||prior.receipt||!prior.provider_reference||!prior.checkout_id)return reply({error:"Previous payment is not confirmed failed. Do not retry."},409);
+  const verified=await verifyPayhero({reference:prior.provider_reference,checkoutId:prior.checkout_id},config);
+  if(verified.status!=="failed")return reply({error:"PayHero no longer reports failure. Reconcile the previous payment first."},409);
+ }
  const id="SW-KYC-"+randomBytes(16).toString("hex"),key=randomBytes(32).toString("hex");
  const inserted=await tx(async d=>{
   await d.query("SELECT id FROM settings WHERE id=1 FOR UPDATE");
-  const existing=(await d.query("SELECT slot FROM payhero_post_kyc_test WHERE slot=1")).rows.length;
-  if(existing)return false;
-  const r=await d.query("INSERT INTO payhero_post_kyc_test(slot,id,phone,amount_minor,callback_hash,status) VALUES(1,$1,$2,1000,$3,'initiating') ON CONFLICT(slot) DO NOTHING RETURNING slot",[id,payer,hash(key)]);
+  const existing=(await d.query("SELECT * FROM payhero_post_kyc_test ORDER BY slot FOR UPDATE")).rows;
+  if(retry){const prior=existing[0];if(existing.length!==1||prior.id!==b.previousReference||prior.status!=="failed"||prior.callback_receipt||prior.receipt)return false;}
+  else if(existing.length)return false;
+  const r=await d.query("INSERT INTO payhero_post_kyc_test(slot,id,phone,amount_minor,callback_hash,status) VALUES($4,$1,$2,1000,$3,'initiating') ON CONFLICT(slot) DO NOTHING RETURNING slot",[id,payer,hash(key),retry?2:1]);
   if(r.rows.length)await audit(d,owner.email,"payhero.post_kyc_authorized",{id,prior_payment_reconciliation:b.reconciliation.trim()});
   return !!r.rows.length;
  });
