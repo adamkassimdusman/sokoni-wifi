@@ -15,7 +15,7 @@ export async function POST(req:Request){
   if(!o)return false;
   const m=matchingCallback(b,o);
   if(!m||o.checkout_id&&o.checkout_id!==m.checkout||o.callback_checkout&&o.callback_checkout!==m.checkout||o.callback_receipt&&o.callback_receipt!==m.receipt)return false;
-  await d.query("UPDATE payhero_post_kyc_test SET callback_checkout=$1,callback_receipt=$2 WHERE id=$3",[m.checkout,m.receipt,id]);
+  await d.query("UPDATE payhero_post_kyc_test SET callback_checkout=$1,callback_receipt=$2,status=CASE WHEN status='failed' THEN 'review' ELSE status END WHERE id=$3",[m.checkout,m.receipt,id]);
   return true;
  });
  return Response.json({ok},{status:ok?200:400});
