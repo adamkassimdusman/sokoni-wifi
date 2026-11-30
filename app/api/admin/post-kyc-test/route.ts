@@ -75,7 +75,10 @@ export async function POST(req:Request){
   const prior=previous[previous.length-1];
   if(!prior||prior.id!==b.previousReference||previous.some(p=>!cleanFailure(p)))return reply({error:"Every previous test must be resolved as failed without a successful callback or receipt. Verify the latest payment first."},409);
   if(Date.now()-new Date(prior.created_at).getTime()<300000)return reply({error:"Wait at least five minutes after the previous request before a new test."},429);
-  if(previous.filter(p=>Date.now()-new Date(p.created_at).getTime()<3600000).length>=3)return reply({error:"Three requests in the last hour. Check with PayHero before trying again after the hourly limit clears."},429);
+  if(previous.filter(p=>Date.now()-new Date(p.created_at).getTime()<3600000).length>=3){
+   const used=await rows("SELECT id FROM audit WHERE action='payhero.post_kyc_hourly_override' LIMIT 1");
+   if(used.length)return reply({error:"Temporary extra attempt already used. Hourly limit restored; check with PayHero before trying again."},429);
+  }
   const verified=await verifyPayhero({reference:prior.provider_reference,checkoutId:prior.checkout_id},config);
   if(verified.status!=="failed")return reply({error:"PayHero no longer reports failure. Reconcile the previous payment first."},409);
  }
@@ -84,12 +87,21 @@ export async function POST(req:Request){
   await d.query("SELECT id FROM settings WHERE id=1 FOR UPDATE");
   const existing=(await d.query("SELECT * FROM payhero_post_kyc_test ORDER BY slot FOR UPDATE")).rows;
   const prior=existing[existing.length-1];
+  let override=false;
   if(retry){
-   if(!prior||prior.id!==b.previousReference||existing.some(p=>!cleanFailure(p))||Date.now()-new Date(prior.created_at).getTime()<300000||existing.filter(p=>Date.now()-new Date(p.created_at).getTime()<3600000).length>=3)return false;
+   if(!prior||prior.id!==b.previousReference||existing.some(p=>!cleanFailure(p))||Date.now()-new Date(prior.created_at).getTime()<300000)return false;
+   if(existing.filter(p=>Date.now()-new Date(p.created_at).getTime()<3600000).length>=3){
+    const used=(await d.query("SELECT id FROM audit WHERE action='payhero.post_kyc_hourly_override' LIMIT 1")).rows;
+    if(used.length)return false;
+    override=true;
+   }
   }else if(existing.length)return false;
   const slot=prior?Number(prior.slot)+1:1;
   const r=await d.query("INSERT INTO payhero_post_kyc_test(slot,id,phone,amount_minor,callback_hash,status) VALUES($4,$1,$2,1000,$3,'initiating') ON CONFLICT(slot) DO NOTHING RETURNING slot",[id,payer,hash(key),slot]);
-  if(r.rows.length)await audit(d,owner.email,"payhero.post_kyc_authorized",{id,prior_payment_reconciliation:b.reconciliation.trim()});
+  if(r.rows.length){
+   await audit(d,owner.email,"payhero.post_kyc_authorized",{id,prior_payment_reconciliation:b.reconciliation.trim()});
+   if(override)await audit(d,owner.email,"payhero.post_kyc_hourly_override",{id});
+  }
   return !!r.rows.length;
  });
  if(!inserted)return reply({error:"Test already exists. Verify it instead of retrying."},409);
