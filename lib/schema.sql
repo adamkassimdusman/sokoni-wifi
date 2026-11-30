@@ -36,3 +36,5 @@ CREATE TABLE IF NOT EXISTS payhero_live_pilot(id text PRIMARY KEY, slot int UNIQ
 ALTER TABLE live_access ADD COLUMN IF NOT EXISTS first_seen timestamptz;
 
 CREATE TABLE IF NOT EXISTS live_router_pairing(id int PRIMARY KEY CHECK(id=1), token_hash text NOT NULL, paired_at timestamptz NOT NULL DEFAULT now());
+
+CREATE TABLE IF NOT EXISTS payhero_post_kyc_test(slot int PRIMARY KEY CHECK(slot=1), id text UNIQUE NOT NULL, phone text NOT NULL, amount_minor int NOT NULL CHECK(amount_minor=1000), callback_hash text NOT NULL, status text NOT NULL CHECK(status IN ('initiating','pending','unknown','review','failed','verified')), provider_reference text UNIQUE, checkout_id text UNIQUE, callback_checkout text, callback_receipt text, receipt text UNIQUE, diagnostic text, created_at timestamptz NOT NULL DEFAULT now(), last_checked timestamptz);
